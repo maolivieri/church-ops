@@ -28,6 +28,7 @@ merges. Never merge.
 | `e2e/` | Playwright, against a production build. |
 | `scripts/` | `seed.ts` (fictitious demo data), `migrate.ts` (production migrations). |
 | `docs/architecture.md` | How the app is built and why. Read before changing structure. |
+| `harness/` | The agentic workflow: constitution, domain glossary and rules (R1…), ADRs, specs, memory. |
 
 ## Commands
 
@@ -50,6 +51,8 @@ Run e2e when you touched a page or an action.
 - Code, comments, commit messages, docs: **English**. User-facing text in the
   app: **Brazilian Portuguese**.
 - A new business rule = a function in `src/domain/` + unit tests for it.
+  Add it to `harness/domain/rules.md` with the next number, and new terms to
+  `harness/domain/glossary.md`.
   Pages and actions call rules; they never re-implement them.
 - Every input from a form is validated with zod in `actions.ts`.
 - Dates are local calendar days (`YYYY-MM-DD`) and times `HH:MM`, stored as
@@ -86,3 +89,7 @@ tests, add migrations, run the commands above.
 
 If the ticket is unclear, ask one round of specific questions instead of
 guessing. If you are blocked, say what blocked you and stop.
+
+## Agentic harness
+
+@harness/HARNESS.md

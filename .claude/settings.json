@@ -12,7 +12,11 @@
       "Bash(npx playwright test:*)",
       "Bash(git status)",
       "Bash(git diff:*)",
-      "Bash(git log:*)"
+      "Bash(git log:*)",
+      "Bash(git status:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr diff:*)"
     ],
     "deny": [
       "Read(./.env)",
@@ -25,7 +29,13 @@
       "Bash(git push --force:*)",
       "Bash(git push origin main:*)",
       "Bash(gh pr merge:*)",
-      "Bash(rm -rf:*)"
+      "Bash(rm -rf:*)",
+      "Edit(./harness/constitution.md)",
+      "Bash(git push -f:*)",
+      "Bash(gh pr review:*)",
+      "Bash(gh repo edit:*)",
+      "Bash(gh secret:*)",
+      "Bash(gh api:*)"
     ]
   }
 }
