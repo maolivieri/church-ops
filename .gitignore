@@ -1,0 +1,12 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# Local databases (PGlite) — never committed. Anchored on purpose: a bare
+# `data/` would also hide src/data/.
+/data/
+.env
+.env.local
+test-results/
+playwright-report/
+.DS_Store

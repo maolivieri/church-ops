@@ -1,0 +1,186 @@
+/**
+ * Data access. Every function takes the database as its first argument so
+ * tests run against an in-memory Postgres (PGlite).
+ */
+import { asc, eq, gte, like } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { assignments, events, ministries, roles, unavailability, volunteerRoles, volunteers } from "../db/schema";
+import { checkAssignment, hasError, rankCandidates, type Candidate, type Issue, type VolunteerFacts } from "../domain/schedule";
+import { monthOf } from "../domain/dates";
+
+// ── Ministries and roles ────────────────────────────────────────────────────
+
+export async function createMinistry(db: Db, name: string) {
+  const [row] = await db.insert(ministries).values({ name }).returning();
+  return row;
+}
+
+export async function createRole(db: Db, ministryId: number, name: string, needed = 1) {
+  const [row] = await db.insert(roles).values({ ministryId, name, needed }).returning();
+  return row;
+}
+
+export async function listMinistries(db: Db) {
+  const [all, allRoles] = await Promise.all([
+    db.select().from(ministries).orderBy(asc(ministries.name)),
+    db.select().from(roles).orderBy(asc(roles.name)),
+  ]);
+  return all.map((m) => ({ ...m, roles: allRoles.filter((r) => r.ministryId === m.id) }));
+}
+
+// ── Volunteers ──────────────────────────────────────────────────────────────
+
+export async function createVolunteer(db: Db, input: { name: string; email?: string | null; roleIds: number[] }) {
+  return db.transaction(async (tx) => {
+    const [v] = await tx.insert(volunteers).values({ name: input.name, email: input.email ?? null }).returning();
+    if (input.roleIds.length) {
+      await tx.insert(volunteerRoles).values(input.roleIds.map((roleId) => ({ volunteerId: v.id, roleId })));
+    }
+    return v;
+  });
+}
+
+export async function addUnavailability(db: Db, volunteerId: number, date: string, note?: string | null) {
+  await db.insert(unavailability).values({ volunteerId, date, note: note ?? null }).onConflictDoNothing();
+}
+
+export async function removeUnavailability(db: Db, id: number) {
+  await db.delete(unavailability).where(eq(unavailability.id, id));
+}
+
+export type VolunteerWithDetails = VolunteerFacts & {
+  email: string | null;
+  unavailability: { id: number; date: string; note: string | null }[];
+};
+
+/** Volunteers with their roles and unavailable days — the facts the rules need. */
+export async function volunteerFacts(db: Db): Promise<VolunteerWithDetails[]> {
+  const [vs, vr, un] = await Promise.all([
+    db.select().from(volunteers).orderBy(asc(volunteers.name)),
+    db.select().from(volunteerRoles),
+    db.select().from(unavailability).orderBy(asc(unavailability.date)),
+  ]);
+  return vs.map((v) => {
+    const mine = un.filter((u) => u.volunteerId === v.id);
+    return {
+      id: v.id,
+      name: v.name,
+      email: v.email,
+      roleIds: vr.filter((r) => r.volunteerId === v.id).map((r) => r.roleId),
+      unavailableDates: mine.map((u) => u.date),
+      unavailability: mine.map(({ id, date, note }) => ({ id, date, note })),
+    };
+  });
+}
+
+// ── Events and assignments ──────────────────────────────────────────────────
+
+export async function createEvent(db: Db, input: { title: string; date: string; time: string }) {
+  const [row] = await db.insert(events).values(input).returning();
+  return row;
+}
+
+export async function deleteEvent(db: Db, id: number) {
+  await db.delete(events).where(eq(events.id, id));
+}
+
+export async function getEvent(db: Db, id: number) {
+  const [row] = await db.select().from(events).where(eq(events.id, id));
+  return row;
+}
+
+/** Events from `fromDay` on, with how many of the needed slots are filled. */
+export async function listEvents(db: Db, fromDay: string) {
+  const [evs, allRoles, all] = await Promise.all([
+    db.select().from(events).where(gte(events.date, fromDay)).orderBy(asc(events.date), asc(events.time)),
+    db.select().from(roles),
+    db.select().from(assignments),
+  ]);
+  const needed = allRoles.reduce((sum, r) => sum + r.needed, 0);
+  return evs.map((e) => ({ ...e, filled: all.filter((a) => a.eventId === e.id).length, needed }));
+}
+
+/** Assignments per volunteer in a month (YYYY-MM). */
+export async function monthLoad(db: Db, month: string): Promise<Map<number, number>> {
+  const rows = await db
+    .select({ volunteerId: assignments.volunteerId })
+    .from(assignments)
+    .innerJoin(events, eq(events.id, assignments.eventId))
+    .where(like(events.date, `${month}-%`));
+  const load = new Map<number, number>();
+  for (const r of rows) load.set(r.volunteerId, (load.get(r.volunteerId) ?? 0) + 1);
+  return load;
+}
+
+export interface RoleSlot {
+  role: { id: number; name: string; needed: number };
+  assigned: { assignmentId: number; volunteerId: number; name: string; issues: Issue[] }[];
+  candidates: Candidate[];
+}
+
+/** Everything the event page shows: per ministry, per role, who is assigned
+ *  (with any warnings) and who could be added, ranked. */
+export async function eventSchedule(db: Db, eventId: number) {
+  const event = await getEvent(db, eventId);
+  if (!event) return null;
+  const [facts, current, load, ms] = await Promise.all([
+    volunteerFacts(db),
+    db.select().from(assignments).where(eq(assignments.eventId, eventId)),
+    monthLoad(db, monthOf(event.date)),
+    listMinistries(db),
+  ]);
+  const byId = new Map(facts.map((v) => [v.id, v]));
+
+  const ministriesWithSlots = ms.map((m) => ({
+    id: m.id,
+    name: m.name,
+    slots: m.roles.map((role): RoleSlot => {
+      const here = current.filter((a) => a.roleId === role.id);
+      return {
+        role: { id: role.id, name: role.name, needed: role.needed },
+        assigned: here.map((a) => {
+          const v = byId.get(a.volunteerId)!;
+          const others = current.filter((o) => o.id !== a.id);
+          return {
+            assignmentId: a.id,
+            volunteerId: v.id,
+            name: v.name,
+            issues: checkAssignment({ eventDate: event.date, roleId: role.id, volunteer: v, eventAssignments: others }),
+          };
+        }),
+        candidates: rankCandidates({ eventDate: event.date, roleId: role.id, eventAssignments: current }, facts, load),
+      };
+    }),
+  }));
+  return { event, ministries: ministriesWithSlots };
+}
+
+export class AssignmentError extends Error {
+  constructor(public issues: Issue[]) {
+    super(`assignment blocked: ${issues.map((i) => i.code).join(", ")}`);
+  }
+}
+
+/**
+ * Assign a volunteer to a role at an event. Blocking rules throw
+ * AssignmentError; warnings are returned for the caller to show.
+ *
+ * Two leaders assigning the same person to the same role at once is stopped
+ * by the unique index; the "other role" warning can race, and is only a
+ * warning.
+ */
+export async function assign(db: Db, input: { eventId: number; roleId: number; volunteerId: number }): Promise<Issue[]> {
+  const event = await getEvent(db, input.eventId);
+  if (!event) throw new Error(`event ${input.eventId} not found`);
+  const volunteer = (await volunteerFacts(db)).find((v) => v.id === input.volunteerId);
+  if (!volunteer) throw new Error(`volunteer ${input.volunteerId} not found`);
+  const current = await db.select().from(assignments).where(eq(assignments.eventId, input.eventId));
+  const issues = checkAssignment({ eventDate: event.date, roleId: input.roleId, volunteer, eventAssignments: current });
+  if (hasError(issues)) throw new AssignmentError(issues);
+  await db.insert(assignments).values(input);
+  return issues;
+}
+
+export async function unassign(db: Db, assignmentId: number) {
+  await db.delete(assignments).where(eq(assignments.id, assignmentId));
+}
