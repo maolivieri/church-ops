@@ -79,7 +79,8 @@ tests, add migrations, run the commands above.
 
 **Never:**
 - merge, approve, force-push, or push to `main`;
-- read or print `.env` files or anything under `data/`;
+- read or print `.env` files or anything under the root `data/` folder
+  (local database files — `src/data/` is code and is fine);
 - connect to or migrate the production database (`DATABASE_URL`,
   `npm run db:migrate`) — only a human does that;
 - put real people's data in code, tests, fixtures or seeds — use obviously
