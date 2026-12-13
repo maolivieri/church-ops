@@ -14,3 +14,9 @@ One entry per pull request at most; keep each to a few lines.
   `src/data/repo.ts` silently disappears from commits and CI.
 - Watch out: Playwright needs a production build first (`npm run build`), and
   the e2e run uses its own PGlite directory (`data/e2e`).
+
+## 2026-12-13 — #2 implementer blocked by a permission rule
+- Learned: `Read(./data/**)` in `.claude/settings.json` matches `data/` at any
+  depth, so it also denied `src/data/repo.ts`. Anchor to the project root with
+  a leading `/`: `Read(/data/**)`.
+- Watch out: the same unanchored-pattern trap as `.gitignore` and ESLint.
