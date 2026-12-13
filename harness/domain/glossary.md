@@ -16,4 +16,7 @@ bridge.
 | Bloqueio | A problem that stops an assignment | `Issue` with `level: "error"` in `src/domain/schedule.ts` |
 | Aviso | A problem the leader sees but may accept | `Issue` with `level: "warning"` |
 | Carga do mês | How many assignments a volunteer has in the event's month | `monthLoad` |
-| Líder | The person who builds the schedule (no login yet — everyone is a leader) | — |
+| Líder | The person who builds the schedule; an e-mail on the allowed list who signs in (R11). All leaders can do everything | `leaders` table, `addLeader` |
+| Visitante | Anyone not signed in: reads schedules, edits nothing | `currentLeader()` returns null |
+| Link de entrada | One-time link e-mailed to a leader, valid 15 minutes | `login_tokens`, `requestLoginToken`, `consumeLoginToken` |
+| Sessão | A signed-in browser, 30 days, cookie `church_ops_session` | `sessions`, `leaderForSession` |

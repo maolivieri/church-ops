@@ -2,9 +2,30 @@
  * Data access. Every function takes the database as its first argument so
  * tests run against an in-memory Postgres (PGlite).
  */
-import { asc, eq, gte, like } from "drizzle-orm";
+import { createHash, randomBytes } from "node:crypto";
+import { and, asc, eq, gt, gte, isNull, like } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { assignments, events, ministries, roles, unavailability, volunteerRoles, volunteers } from "../db/schema";
+import {
+  assignments,
+  events,
+  leaders,
+  loginTokens,
+  ministries,
+  roles,
+  sessions,
+  unavailability,
+  volunteerRoles,
+  volunteers,
+} from "../db/schema";
+import {
+  addDays,
+  addMinutes,
+  LOGIN_LINK_MINUTES,
+  mayRequestLink,
+  normalizeEmail,
+  SESSION_DAYS,
+  type Leader,
+} from "../domain/access";
 import { checkAssignment, hasError, rankCandidates, type Candidate, type Issue, type VolunteerFacts } from "../domain/schedule";
 import { monthOf } from "../domain/dates";
 
@@ -183,4 +204,70 @@ export async function assign(db: Db, input: { eventId: number; roleId: number; v
 
 export async function unassign(db: Db, assignmentId: number) {
   await db.delete(assignments).where(eq(assignments.id, assignmentId));
+}
+
+// ── Leaders, sign-in links and sessions (R11) ───────────────────────────────
+
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+const newToken = () => randomBytes(32).toString("base64url");
+
+/** Allow an e-mail to sign in as a leader. Idempotent. */
+export async function addLeader(db: Db, email: string): Promise<Leader> {
+  const normalized = normalizeEmail(email);
+  await db.insert(leaders).values({ email: normalized }).onConflictDoNothing();
+  const [row] = await db.select().from(leaders).where(eq(leaders.email, normalized));
+  return row;
+}
+
+/**
+ * Create a one-time sign-in link token for a leader's e-mail. Returns null —
+ * and stores nothing — when the e-mail is not a leader's or too many links
+ * were already requested; callers must answer the same either way.
+ */
+export async function requestLoginToken(db: Db, email: string, now: Date): Promise<string | null> {
+  const [leader] = await db.select().from(leaders).where(eq(leaders.email, normalizeEmail(email)));
+  if (!leader) return null;
+  const since = addMinutes(now, -LOGIN_LINK_MINUTES);
+  const recent = await db
+    .select({ id: loginTokens.id })
+    .from(loginTokens)
+    .where(and(eq(loginTokens.leaderId, leader.id), gt(loginTokens.createdAt, since)));
+  if (!mayRequestLink(recent.length)) return null;
+  const token = newToken();
+  await db.insert(loginTokens).values({
+    leaderId: leader.id,
+    tokenHash: hash(token),
+    createdAt: now,
+    expiresAt: addMinutes(now, LOGIN_LINK_MINUTES),
+  });
+  return token;
+}
+
+/** Spend a sign-in link and open a session. Null when the link is unknown,
+ *  expired or already used. The single UPDATE makes "once" hold under races. */
+export async function consumeLoginToken(db: Db, token: string, now: Date): Promise<{ sessionToken: string; expiresAt: Date } | null> {
+  const [spent] = await db
+    .update(loginTokens)
+    .set({ usedAt: now })
+    .where(and(eq(loginTokens.tokenHash, hash(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, now)))
+    .returning();
+  if (!spent) return null;
+  const sessionToken = newToken();
+  const expiresAt = addDays(now, SESSION_DAYS);
+  await db.insert(sessions).values({ leaderId: spent.leaderId, tokenHash: hash(sessionToken), expiresAt });
+  return { sessionToken, expiresAt };
+}
+
+/** The leader behind a session cookie, or null. */
+export async function leaderForSession(db: Db, sessionToken: string, now: Date): Promise<Leader | null> {
+  const [row] = await db
+    .select({ id: leaders.id, email: leaders.email })
+    .from(sessions)
+    .innerJoin(leaders, eq(leaders.id, sessions.leaderId))
+    .where(and(eq(sessions.tokenHash, hash(sessionToken)), gt(sessions.expiresAt, now)));
+  return row ?? null;
+}
+
+export async function endSession(db: Db, sessionToken: string) {
+  await db.delete(sessions).where(eq(sessions.tokenHash, hash(sessionToken)));
 }

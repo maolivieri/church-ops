@@ -1,4 +1,4 @@
-import { pgTable, integer, text, primaryKey, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, integer, text, primaryKey, uniqueIndex, timestamp } from "drizzle-orm/pg-core";
 
 /** A ministry: worship, media, welcome team, kids… */
 export const ministries = pgTable("ministries", {
@@ -81,3 +81,32 @@ export const assignments = pgTable(
   },
   (t) => [uniqueIndex("assignments_event_role_volunteer").on(t.eventId, t.roleId, t.volunteerId)],
 );
+
+/** People allowed to change schedules and registrations. `email` is stored
+ *  trimmed and lower-case (see `normalizeEmail`). */
+export const leaders = pgTable("leaders", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  email: text("email").notNull().unique(),
+});
+
+/** One-time sign-in links. Only the SHA-256 of the token is stored. */
+export const loginTokens = pgTable("login_tokens", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  leaderId: integer("leader_id")
+    .notNull()
+    .references(() => leaders.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+/** A signed-in browser. The cookie holds the token; only its hash is stored. */
+export const sessions = pgTable("sessions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  leaderId: integer("leader_id")
+    .notNull()
+    .references(() => leaders.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
