@@ -41,7 +41,7 @@ test("a leader builds a schedule from scratch, then signs out", async ({ page })
   await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
   await page.goto(link);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("alert")).toContainText("expirou ou já foi usado");
+  await expect(page.locator("p.flash")).toContainText("expirou ou já foi usado");
 
   await signIn(page);
 
