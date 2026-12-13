@@ -1,12 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb, isUniqueViolation } from "@/db/client";
 import * as repo from "@/data/repo";
 import { isDay } from "@/domain/dates";
 import { ISSUE_LABEL } from "@/domain/schedule";
+import { normalizeEmail } from "@/domain/access";
+import { appUrl, sendLoginLink } from "./mailer";
+import { requireLeader, SESSION_COOKIE } from "./session";
 
 const id = z.coerce.number().int().positive();
 const name = z.string().trim().min(1).max(100);
@@ -25,6 +29,7 @@ function parse<T>(schema: z.ZodType<T>, data: unknown, path: string): T {
 }
 
 export async function createMinistry(form: FormData) {
+  await requireLeader();
   const input = parse(z.object({ name }), { name: form.get("name") }, "/ministries");
   try {
     await repo.createMinistry(await getDb(), input.name);
@@ -36,6 +41,7 @@ export async function createMinistry(form: FormData) {
 }
 
 export async function createRole(form: FormData) {
+  await requireLeader();
   const input = parse(
     z.object({ ministryId: id, name, needed: z.coerce.number().int().min(1).max(20) }),
     { ministryId: form.get("ministryId"), name: form.get("name"), needed: form.get("needed") || 1 },
@@ -51,6 +57,7 @@ export async function createRole(form: FormData) {
 }
 
 export async function createVolunteer(form: FormData) {
+  await requireLeader();
   const input = parse(
     z.object({ name, email: z.email().nullable(), roleIds: z.array(id) }),
     { name: form.get("name"), email: form.get("email") || null, roleIds: form.getAll("roleIds") },
@@ -61,6 +68,7 @@ export async function createVolunteer(form: FormData) {
 }
 
 export async function addUnavailability(form: FormData) {
+  await requireLeader();
   const input = parse(
     z.object({ volunteerId: id, date: day, note: z.string().trim().max(200).nullable() }),
     { volunteerId: form.get("volunteerId"), date: form.get("date"), note: form.get("note") || null },
@@ -71,11 +79,13 @@ export async function addUnavailability(form: FormData) {
 }
 
 export async function removeUnavailability(form: FormData) {
+  await requireLeader();
   await repo.removeUnavailability(await getDb(), parse(id, form.get("id"), "/volunteers"));
   revalidatePath("/volunteers");
 }
 
 export async function createEvent(form: FormData) {
+  await requireLeader();
   const input = parse(
     z.object({ title: name, date: day, time }),
     { title: form.get("title"), date: form.get("date"), time: form.get("time") },
@@ -86,12 +96,14 @@ export async function createEvent(form: FormData) {
 }
 
 export async function deleteEvent(form: FormData) {
+  await requireLeader();
   await repo.deleteEvent(await getDb(), parse(id, form.get("eventId"), "/events"));
   revalidatePath("/events");
   redirect("/events");
 }
 
 export async function assign(form: FormData) {
+  await requireLeader();
   const eventId = parse(id, form.get("eventId"), "/events");
   const path = `/events/${eventId}`;
   const input = parse(
@@ -113,7 +125,48 @@ export async function assign(form: FormData) {
 }
 
 export async function unassign(form: FormData) {
+  await requireLeader();
   const eventId = parse(id, form.get("eventId"), "/events");
   await repo.unassign(await getDb(), parse(id, form.get("assignmentId"), `/events/${eventId}`));
   revalidatePath(`/events/${eventId}`);
+}
+
+// ── Sign-in (R11) ───────────────────────────────────────────────────────────
+
+/** Always answers the same, so the page never reveals who is a leader. */
+export async function requestLogin(form: FormData) {
+  const input = parse(z.object({ email: z.email() }), { email: String(form.get("email") ?? "").trim() }, "/entrar");
+  try {
+    const token = await repo.requestLoginToken(await getDb(), normalizeEmail(input.email), new Date());
+    if (token) {
+      await sendLoginLink(normalizeEmail(input.email), `${appUrl()}/entrar/confirmar?${new URLSearchParams({ token })}`);
+    }
+  } catch (err) {
+    console.error("could not send login link", err);
+  }
+  back("/entrar", { info: "Se este e-mail é de um líder, enviamos um link para entrar. Ele vale por 15 minutos." });
+}
+
+export async function confirmLogin(form: FormData) {
+  const token = parse(z.string().min(1).max(200), form.get("token"), "/entrar");
+  const session = await repo.consumeLoginToken(await getDb(), token, new Date());
+  if (!session) {
+    back("/entrar", { error: "Este link expirou ou já foi usado. Peça um novo abaixo." });
+  }
+  (await cookies()).set(SESSION_COOKIE, session.sessionToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: appUrl().startsWith("https://"),
+    path: "/",
+    expires: session.expiresAt,
+  });
+  redirect("/events");
+}
+
+export async function logout() {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (token) await repo.endSession(await getDb(), token);
+  jar.delete(SESSION_COOKIE);
+  redirect("/events");
 }

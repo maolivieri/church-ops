@@ -12,6 +12,7 @@ if ((await repo.listMinistries(db)).length > 0) {
   process.exit(0);
 }
 
+await repo.addLeader(db, "lider@example.test");
 const worship = await repo.createMinistry(db, "Louvor");
 const vocal = (await repo.createRole(db, worship.id, "Vocal", 2)).id;
 const guitar = (await repo.createRole(db, worship.id, "Violão")).id;

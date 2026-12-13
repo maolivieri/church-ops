@@ -6,6 +6,7 @@ import { coverage, ISSUE_LABEL } from "@/domain/schedule";
 import { formatDay } from "@/domain/dates";
 import { assign, deleteEvent, unassign } from "../../actions";
 import { Flash, type SearchParams } from "../../flash";
+import { currentLeader } from "../../session";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,8 @@ export default async function EventPage({
   searchParams: SearchParams;
 }) {
   const [{ id }, flash] = await Promise.all([params, searchParams]);
-  const schedule = await eventSchedule(await getDb(), Number(id));
+  const [schedule, leader] = await Promise.all([eventSchedule(await getDb(), Number(id)), currentLeader()]);
+  const canEdit = !!leader;
   if (!schedule) notFound();
   const { event, ministries } = schedule;
 
@@ -48,15 +50,17 @@ export default async function EventPage({
                     {a.issues.map((i) => (
                       <span key={i.code} className="tag warning">{ISSUE_LABEL[i.code]}</span>
                     ))}
-                    <form action={unassign} className="inline">
-                      <input type="hidden" name="eventId" value={event.id} />
-                      <input type="hidden" name="assignmentId" value={a.assignmentId} />
-                      <button className="link" aria-label={`Remover ${a.name}`}>remover</button>
-                    </form>
+                    {canEdit && (
+                      <form action={unassign} className="inline">
+                        <input type="hidden" name="eventId" value={event.id} />
+                        <input type="hidden" name="assignmentId" value={a.assignmentId} />
+                        <button className="link" aria-label={`Remover ${a.name}`}>remover</button>
+                      </form>
+                    )}
                   </li>
                 ))}
               </ul>
-              {candidates.length > 0 ? (
+              {!canEdit ? null : candidates.length > 0 ? (
                 <form action={assign} className="row">
                   <input type="hidden" name="eventId" value={event.id} />
                   <input type="hidden" name="roleId" value={role.id} />
@@ -77,10 +81,12 @@ export default async function EventPage({
           ))}
         </section>
       ))}
-      <form action={deleteEvent} className="danger-zone">
-        <input type="hidden" name="eventId" value={event.id} />
-        <button className="danger">Excluir evento</button>
-      </form>
+      {canEdit && (
+        <form action={deleteEvent} className="danger-zone">
+          <input type="hidden" name="eventId" value={event.id} />
+          <button className="danger">Excluir evento</button>
+        </form>
+      )}
     </>
   );
 }

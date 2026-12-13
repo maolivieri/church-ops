@@ -5,6 +5,7 @@ import { coverage } from "@/domain/schedule";
 import { formatDay } from "@/domain/dates";
 import { createEvent } from "../actions";
 import { Flash, type SearchParams } from "../flash";
+import { currentLeader } from "../session";
 
 export const dynamic = "force-dynamic";
 
@@ -12,17 +13,19 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default async function EventsPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
-  const events = await listEvents(await getDb(), today());
+  const [events, leader] = await Promise.all([listEvents(await getDb(), today()), currentLeader()]);
   return (
     <>
       <h1>Cultos e eventos</h1>
       <Flash {...flash} />
-      <form action={createEvent} className="row">
-        <input name="title" placeholder="Culto de domingo" aria-label="Título" required />
-        <input name="date" type="date" aria-label="Data" required />
-        <input name="time" type="time" aria-label="Horário" defaultValue="19:00" required />
-        <button>Criar evento</button>
-      </form>
+      {leader && (
+        <form action={createEvent} className="row">
+          <input name="title" placeholder="Culto de domingo" aria-label="Título" required />
+          <input name="date" type="date" aria-label="Data" required />
+          <input name="time" type="time" aria-label="Horário" defaultValue="19:00" required />
+          <button>Criar evento</button>
+        </form>
+      )}
       {events.length === 0 ? (
         <p className="muted">Nenhum evento a partir de hoje.</p>
       ) : (
