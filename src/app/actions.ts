@@ -137,9 +137,14 @@ export async function unassign(form: FormData) {
 export async function requestLogin(form: FormData) {
   const input = parse(z.object({ email: z.email() }), { email: String(form.get("email") ?? "").trim() }, "/entrar");
   try {
-    const token = await repo.requestLoginToken(await getDb(), normalizeEmail(input.email), new Date());
+    const email = normalizeEmail(input.email);
+    const token = await repo.requestLoginToken(await getDb(), email, new Date());
     if (token) {
-      await sendLoginLink(normalizeEmail(input.email), `${appUrl()}/entrar/confirmar?${new URLSearchParams({ token })}`);
+      // Not awaited: the mail provider's latency must not tell a leader's
+      // address from any other (the answer takes the same time).
+      sendLoginLink(email, `${appUrl()}/entrar/confirmar?${new URLSearchParams({ token })}`).catch((err) =>
+        console.error("could not send login link", err),
+      );
     }
   } catch (err) {
     console.error("could not send login link", err);

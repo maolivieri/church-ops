@@ -30,6 +30,9 @@ export async function sendLoginLink(to: string, link: string): Promise<void> {
     throw new Error("RESEND_API_KEY is not set (use MAIL_MODE=log to only log links)");
   }
   console.log(`[mail] login link for ${to}: ${link}`);
-  // Lets the e2e test read the link without an inbox.
-  if (process.env.DEV_MAIL_FILE) fs.writeFileSync(process.env.DEV_MAIL_FILE, link);
+  // Lets the e2e test read the link without an inbox. Only in explicit log
+  // mode, so a production server never writes links to disk by accident.
+  if (process.env.MAIL_MODE === "log" && process.env.DEV_MAIL_FILE) {
+    fs.writeFileSync(process.env.DEV_MAIL_FILE, link);
+  }
 }
