@@ -82,3 +82,53 @@ test("a leader builds a schedule from scratch, then signs out", async ({ page })
   await expect(page.getByRole("button", { name: "Criar evento" })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Culto de domingo/ })).toBeVisible();
 });
+
+test("a leader shares a read-only schedule link that a visitor can open", async ({ page, browser }) => {
+  await signIn(page);
+  await page.goto("/ministries");
+  await page.getByLabel("Nome do ministério").fill("Recepção");
+  await page.getByRole("button", { name: "Criar ministério" }).click();
+  await page.getByLabel("Nova função em Recepção").fill("Porta");
+  await page.getByRole("button", { name: "Adicionar função" }).click();
+  await page.goto("/events");
+  await page.getByLabel("Título").fill("Culto aberto");
+  await page.getByLabel("Data").fill("2099-02-01");
+  await page.getByRole("button", { name: "Criar evento" }).click();
+  await expect(page.getByRole("heading", { name: "Culto aberto" })).toBeVisible();
+
+  await page.goto("/events");
+  await page.getByRole("button", { name: "Gerar link" }).click();
+  const link = await page.getByLabel("Link da escala").inputValue();
+  expect(link).toContain("/escala/");
+
+  // A visitor (no cookies) sees the schedule, with no header, forms or e-mail
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("heading", { name: "Culto aberto" })).toBeVisible();
+  await expect(visitor.getByText("Porta:")).toBeVisible();
+  await expect(visitor.getByText("vaga aberta")).toBeVisible();
+  await expect(visitor.getByRole("link")).toHaveCount(0);
+  await expect(visitor.getByRole("button")).toHaveCount(0);
+
+  // Even a signed-in leader opening it sees no header (so no e-mail)
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Culto aberto" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(process.env.E2E_LEADER!);
+
+  // Renewing kills the old link
+  await page.goto("/events");
+  await page.getByRole("button", { name: "Gerar novo link" }).click();
+  const renewed = await page.getByLabel("Link da escala").inputValue();
+  expect(renewed).not.toBe(link);
+  expect((await visitor.goto(link))?.status()).toBe(404);
+  expect((await visitor.goto(renewed))?.status()).toBe(200);
+});
+
+test("a made-up schedule link is a 404", async ({ page }) => {
+  expect((await page.goto("/escala/inventado"))?.status()).toBe(404);
+});
+
+test("a visitor does not see the schedule link block", async ({ page }) => {
+  await page.goto("/events");
+  await expect(page.getByTestId("share-link")).toHaveCount(0);
+});

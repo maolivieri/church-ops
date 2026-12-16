@@ -13,6 +13,7 @@ import {
   ministries,
   roles,
   sessions,
+  shareLinks,
   unavailability,
   volunteerRoles,
   volunteers,
@@ -28,6 +29,7 @@ import {
 } from "../domain/access";
 import { checkAssignment, hasError, rankCandidates, type Candidate, type Issue, type VolunteerFacts } from "../domain/schedule";
 import { monthOf } from "../domain/dates";
+import { buildPublicSchedule } from "../domain/public-schedule";
 
 // ── Ministries and roles ────────────────────────────────────────────────────
 
@@ -270,4 +272,42 @@ export async function leaderForSession(db: Db, sessionToken: string, now: Date):
 
 export async function endSession(db: Db, sessionToken: string) {
   await db.delete(sessions).where(eq(sessions.tokenHash, hash(sessionToken)));
+}
+
+// ── Public schedule link (R12) ──────────────────────────────────────────────
+
+/** The leader's own link token, or null if they never made one. */
+export async function shareLinkForLeader(db: Db, leaderId: number): Promise<string | null> {
+  const [row] = await db.select().from(shareLinks).where(eq(shareLinks.leaderId, leaderId));
+  return row?.token ?? null;
+}
+
+/** Make (or replace) a leader's link. The old token stops working at once;
+ *  other leaders' links are untouched. One upsert, so races leave one row. */
+export async function rotateShareLink(db: Db, leaderId: number, now: Date): Promise<string> {
+  const token = newToken();
+  await db
+    .insert(shareLinks)
+    .values({ leaderId, token, createdAt: now })
+    .onConflictDoUpdate({ target: shareLinks.leaderId, set: { token, createdAt: now } });
+  return token;
+}
+
+export async function shareLinkValid(db: Db, token: string): Promise<boolean> {
+  const [row] = await db.select({ id: shareLinks.id }).from(shareLinks).where(eq(shareLinks.token, token));
+  return Boolean(row);
+}
+
+/** Events from `fromDay` on with only names and open places — no e-mails,
+ *  warnings, candidates or monthly load (R12). */
+export async function publicSchedule(db: Db, fromDay: string) {
+  const [evs, ms, rows] = await Promise.all([
+    db.select().from(events).where(gte(events.date, fromDay)).orderBy(asc(events.date), asc(events.time)),
+    listMinistries(db),
+    db
+      .select({ eventId: assignments.eventId, roleId: assignments.roleId, volunteerName: volunteers.name })
+      .from(assignments)
+      .innerJoin(volunteers, eq(volunteers.id, assignments.volunteerId)),
+  ]);
+  return buildPublicSchedule(evs, ms, rows);
 }

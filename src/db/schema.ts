@@ -110,3 +110,15 @@ export const sessions = pgTable("sessions", {
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+/** A leader's secret, read-only schedule link (R12). One per leader; the token
+ *  is stored in clear so the leader can copy it again (see ADR 0003). */
+export const shareLinks = pgTable("share_links", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  leaderId: integer("leader_id")
+    .notNull()
+    .unique()
+    .references(() => leaders.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});

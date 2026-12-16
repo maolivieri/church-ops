@@ -20,3 +20,5 @@ bridge.
 | Visitante | Anyone not signed in: reads schedules, edits nothing | `currentLeader()` returns null |
 | Link de entrada | One-time link e-mailed to a leader, valid 15 minutes | `login_tokens`, `requestLoginToken`, `consumeLoginToken` |
 | Sessão | A signed-in browser, 30 days, cookie `church_ops_session` | `sessions`, `leaderForSession` |
+| Link da escala | A leader's secret, read-only URL (`/escala/<token>`) to send to volunteers; one per leader, renewable (R12) | `share_links`, `rotateShareLink`, `shareLinkForLeader` |
+| Vaga aberta | A place in a role at a service that nobody has taken yet, shown on the public schedule | `PublicRole.open` in `src/domain/public-schedule.ts` |

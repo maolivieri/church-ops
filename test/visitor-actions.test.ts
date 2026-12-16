@@ -37,6 +37,8 @@ describe("a visitor posting directly to an action (R11)", () => {
     );
     await expect(actions.createVolunteer(form({ name: "Alice Teste" }))).rejects.toThrow(/REDIRECT \/entrar/);
 
+    await expect(actions.rotateShareLink()).rejects.toThrow(/REDIRECT \/entrar/);
+
     expect(await repo.listMinistries(db)).toHaveLength(0);
     expect(await repo.listEvents(db, "1900-01-01")).toHaveLength(0);
     expect(await repo.volunteerFacts(db)).toHaveLength(0);

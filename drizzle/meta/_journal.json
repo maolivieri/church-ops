@@ -15,6 +15,13 @@
       "when": 1797189766268,
       "tag": "0001_colorful_star_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797416343870,
+      "tag": "0002_nebulous_luke_cage",
+      "breakpoints": true
     }
   ]
 }

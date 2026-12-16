@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getDb } from "@/db/client";
-import { listEvents } from "@/data/repo";
+import { listEvents, shareLinkForLeader } from "@/data/repo";
 import { coverage } from "@/domain/schedule";
 import { formatDay } from "@/domain/dates";
-import { createEvent } from "../actions";
+import { createEvent, rotateShareLink } from "../actions";
+import { appUrl } from "../mailer";
 import { Flash, type SearchParams } from "../flash";
 import { currentLeader } from "../session";
 
@@ -14,10 +15,33 @@ const today = () => new Date().toISOString().slice(0, 10);
 export default async function EventsPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
   const [events, leader] = await Promise.all([listEvents(await getDb(), today()), currentLeader()]);
+  const token = leader ? await shareLinkForLeader(await getDb(), leader.id) : null;
   return (
     <>
       <h1>Cultos e eventos</h1>
       <Flash {...flash} />
+      {leader && (
+        <div className="card" data-testid="share-link">
+          <strong>Link da escala (só leitura)</strong>
+          {token ? (
+            <p>
+              <input
+                readOnly
+                aria-label="Link da escala"
+                value={`${appUrl()}/escala/${token}`}
+                size={60}
+                style={{ maxWidth: "100%" }}
+              />
+            </p>
+          ) : (
+            <p className="muted">Você ainda não tem um link. Gere um para enviar no grupo.</p>
+          )}
+          <form action={rotateShareLink}>
+            <button>{token ? "Gerar novo link" : "Gerar link"}</button>
+            {token && <span className="muted"> O link atual deixa de funcionar.</span>}
+          </form>
+        </div>
+      )}
       {leader && (
         <form action={createEvent} className="row">
           <input name="title" placeholder="Culto de domingo" aria-label="Título" required />

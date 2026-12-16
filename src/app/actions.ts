@@ -131,6 +131,17 @@ export async function unassign(form: FormData) {
   revalidatePath(`/events/${eventId}`);
 }
 
+// ── Public schedule link (R12) ──────────────────────────────────────────────
+
+/** Make or renew the signed-in leader's own link; the old one stops working.
+ *  Other leaders' links are not touched. */
+export async function rotateShareLink() {
+  const leader = await requireLeader();
+  await repo.rotateShareLink(await getDb(), leader.id, new Date());
+  revalidatePath("/events");
+  back("/events", { info: "Link da escala atualizado. O link anterior deixou de funcionar." });
+}
+
 // ── Sign-in (R11) ───────────────────────────────────────────────────────────
 
 /** Always answers the same, so the page never reveals who is a leader. */
