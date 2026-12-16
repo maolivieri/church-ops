@@ -179,8 +179,14 @@ test("a leader builds a repertoire that the public link shows in order", async (
   await expect(repertoire.getByRole("listitem").first()).toContainText("Música B");
 
   await page.goto("/events");
+  // A link may already exist (from the share-link test): renewing it replaces
+  // the one on the page only after the redirect lands, so wait for a new value.
+  const linkField = page.getByLabel("Link da escala");
+  const before = (await linkField.count()) ? await linkField.inputValue() : null;
   await page.getByRole("button", { name: /Gerar (novo )?link/ }).click();
-  const link = await page.getByLabel("Link da escala").inputValue();
+  await expect(linkField).toBeVisible();
+  await expect.poll(() => linkField.inputValue()).not.toBe(before);
+  const link = await linkField.inputValue();
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(link);
   const items = visitor.getByRole("region", { name: "Culto com repertório" }).getByRole("listitem");
