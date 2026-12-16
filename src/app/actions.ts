@@ -8,6 +8,7 @@ import { getDb, isUniqueViolation } from "@/db/client";
 import * as repo from "@/data/repo";
 import { isDay } from "@/domain/dates";
 import { ISSUE_LABEL } from "@/domain/schedule";
+import { inUseMessage, normalizeKey } from "@/domain/repertoire";
 import { normalizeEmail } from "@/domain/access";
 import { appUrl, sendLoginLink } from "./mailer";
 import { requireLeader, SESSION_COOKIE } from "./session";
@@ -129,6 +130,99 @@ export async function unassign(form: FormData) {
   const eventId = parse(id, form.get("eventId"), "/events");
   await repo.unassign(await getDb(), parse(id, form.get("assignmentId"), `/events/${eventId}`));
   revalidatePath(`/events/${eventId}`);
+}
+
+// ── Songs and repertoire (R13–R16) ──────────────────────────────────────────
+
+const musicalKey = z
+  .string()
+  .nullable()
+  .transform((raw, ctx) => {
+    const r = normalizeKey(raw);
+    if (!r.ok) ctx.addIssue({ code: "custom", message: "Tom inválido. Use, por exemplo, G, F#, Bb ou Am." });
+    return r.ok ? r.key : null;
+  });
+
+export async function createSong(form: FormData) {
+  await requireLeader();
+  const input = parse(
+    z.object({ title: z.string().trim().min(1).max(150), defaultKey: musicalKey }),
+    { title: form.get("title"), defaultKey: String(form.get("defaultKey") ?? "") },
+    "/songs",
+  );
+  try {
+    await repo.createSong(await getDb(), input);
+  } catch (err) {
+    if (isUniqueViolation(err)) back("/songs", { error: "Já existe uma música com esse título." });
+    throw err;
+  }
+  revalidatePath("/songs");
+}
+
+export async function deleteSong(form: FormData) {
+  await requireLeader();
+  const songId = parse(id, form.get("songId"), "/songs");
+  try {
+    await repo.deleteSong(await getDb(), songId);
+  } catch (err) {
+    if (err instanceof repo.SongInUseError) back("/songs", { error: inUseMessage(err.events) });
+    throw err;
+  }
+  revalidatePath("/songs");
+}
+
+export async function addSongToEvent(form: FormData) {
+  await requireLeader();
+  const eventId = parse(id, form.get("eventId"), "/events");
+  const path = `/events/${eventId}`;
+  const input = parse(
+    z.object({ songId: id, key: musicalKey }),
+    { songId: form.get("songId"), key: String(form.get("key") ?? "") },
+    path,
+  );
+  try {
+    await repo.addToRepertoire(await getDb(), { eventId, ...input });
+  } catch (err) {
+    if (err instanceof repo.DuplicateSongError || isUniqueViolation(err)) {
+      back(path, { error: "Esta música já está no repertório deste culto." });
+    }
+    throw err;
+  }
+  revalidatePath(path);
+}
+
+export async function moveSong(form: FormData) {
+  await requireLeader();
+  const eventId = parse(id, form.get("eventId"), "/events");
+  const path = `/events/${eventId}`;
+  const input = parse(
+    z.object({ itemId: id, direction: z.enum(["up", "down"]) }),
+    { itemId: form.get("itemId"), direction: form.get("direction") },
+    path,
+  );
+  await repo.moveInRepertoire(await getDb(), eventId, input.itemId, input.direction);
+  revalidatePath(path);
+}
+
+export async function removeSongFromEvent(form: FormData) {
+  await requireLeader();
+  const eventId = parse(id, form.get("eventId"), "/events");
+  const path = `/events/${eventId}`;
+  await repo.removeFromRepertoire(await getDb(), eventId, parse(id, form.get("itemId"), path));
+  revalidatePath(path);
+}
+
+export async function setSongKey(form: FormData) {
+  await requireLeader();
+  const eventId = parse(id, form.get("eventId"), "/events");
+  const path = `/events/${eventId}`;
+  const input = parse(
+    z.object({ itemId: id, key: musicalKey }),
+    { itemId: form.get("itemId"), key: String(form.get("key") ?? "") },
+    path,
+  );
+  await repo.setRepertoireKey(await getDb(), eventId, input.itemId, input.key);
+  revalidatePath(path);
 }
 
 // ── Public schedule link (R12) ──────────────────────────────────────────────

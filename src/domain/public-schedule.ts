@@ -24,6 +24,18 @@ export interface PublicAssignmentInput {
   volunteerName: string;
 }
 
+export interface PublicSongInput {
+  eventId: number;
+  position: number;
+  title: string;
+  key: string | null;
+}
+
+export interface PublicSong {
+  title: string;
+  key: string | null;
+}
+
 export interface PublicRole {
   name: string;
   /** Volunteer names, in pt-BR order. */
@@ -38,18 +50,25 @@ export interface PublicEvent {
   date: string;
   time: string;
   ministries: { name: string; roles: PublicRole[] }[];
+  /** The repertoire in order: title and key only (R12). */
+  songs: PublicSong[];
 }
 
 export function buildPublicSchedule(
   events: PublicEventInput[],
   ministries: PublicMinistryInput[],
   assignments: PublicAssignmentInput[],
+  songs: PublicSongInput[] = [],
 ): PublicEvent[] {
   return events.map((e) => ({
     id: e.id,
     title: e.title,
     date: e.date,
     time: e.time,
+    songs: songs
+      .filter((s) => s.eventId === e.id)
+      .sort((a, b) => a.position - b.position)
+      .map((s) => ({ title: s.title, key: s.key })),
     ministries: ministries
       .filter((m) => m.roles.length > 0)
       .map((m) => ({

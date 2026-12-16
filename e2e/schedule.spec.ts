@@ -137,3 +137,41 @@ test("a visitor does not see the schedule link block", async ({ page }) => {
   await page.goto("/events");
   await expect(page.getByTestId("share-link")).toHaveCount(0);
 });
+
+test("a leader builds a repertoire that the public link shows in order", async ({ page, browser }) => {
+  await signIn(page);
+  await page.goto("/songs");
+  for (const title of ["Música A", "Música B"]) {
+    await page.getByLabel("Título da música").fill(title);
+    await page.getByRole("button", { name: "Cadastrar música" }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+  }
+  await page.getByLabel("Título da música").fill("música a");
+  await page.getByRole("button", { name: "Cadastrar música" }).click();
+  await expect(page.getByText("Já existe uma música com esse título.")).toBeVisible();
+
+  await page.goto("/events");
+  await page.getByLabel("Título").fill("Culto com repertório");
+  await page.getByLabel("Data").fill("2099-03-01");
+  await page.getByRole("button", { name: "Criar evento" }).click();
+  await expect(page.getByRole("heading", { name: "Culto com repertório" })).toBeVisible();
+
+  const repertoire = page.getByRole("region", { name: "Repertório" });
+  for (const [title, key] of [["Música A", "G"], ["Música B", "D"]]) {
+    await repertoire.getByLabel("Música para o repertório").selectOption({ label: title });
+    await repertoire.getByLabel("Tom neste culto").fill(key);
+    await repertoire.getByRole("button", { name: "Adicionar ao repertório" }).click();
+    await expect(repertoire.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+  }
+  await repertoire.getByRole("button", { name: "Subir Música B" }).click();
+  await expect(repertoire.getByRole("listitem").first()).toContainText("Música B");
+
+  await page.goto("/events");
+  await page.getByRole("button", { name: /Gerar (novo )?link/ }).click();
+  const link = await page.getByLabel("Link da escala").inputValue();
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(link);
+  const items = visitor.getByRole("region", { name: "Culto com repertório" }).getByRole("listitem");
+  await expect(items.nth(0)).toContainText("Música B · tom D");
+  await expect(items.nth(1)).toContainText("Música A · tom G");
+});

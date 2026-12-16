@@ -122,3 +122,30 @@ export const shareLinks = pgTable("share_links", {
   token: text("token").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });
+
+/** A song in the catalogue (R13). `titleKey` is the title lower-cased and
+ *  without accents, so "Grande é o Senhor" and "grande e o senhor" collide. */
+export const songs = pgTable("songs", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  title: text("title").notNull(),
+  titleKey: text("title_key").notNull().unique(),
+  defaultKey: text("default_key"),
+});
+
+/** One line of an event's repertoire: a song, its place in the order and the
+ *  key it is played in at that event (R14, R15). */
+export const eventSongs = pgTable(
+  "event_songs",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    eventId: integer("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    songId: integer("song_id")
+      .notNull()
+      .references(() => songs.id),
+    position: integer("position").notNull(),
+    key: text("key"),
+  },
+  (t) => [uniqueIndex("event_songs_event_song").on(t.eventId, t.songId)],
+);
