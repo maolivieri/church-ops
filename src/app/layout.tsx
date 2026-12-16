@@ -24,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/events">Cultos e eventos</Link>
               <Link href="/volunteers">Voluntários</Link>
               <Link href="/ministries">Ministérios</Link>
+              <Link href="/songs">Músicas</Link>
               {leader ? (
                 <form action={logout} className="inline">
                   <span className="muted">{leader.email}</span>

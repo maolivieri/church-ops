@@ -3,10 +3,11 @@
  * tests run against an in-memory Postgres (PGlite).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, gt, gte, isNull, like } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, isNull, like } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   assignments,
+  eventSongs,
   events,
   leaders,
   loginTokens,
@@ -14,6 +15,7 @@ import {
   roles,
   sessions,
   shareLinks,
+  songs,
   unavailability,
   volunteerRoles,
   volunteers,
@@ -30,6 +32,7 @@ import {
 import { checkAssignment, hasError, rankCandidates, type Candidate, type Issue, type VolunteerFacts } from "../domain/schedule";
 import { monthOf } from "../domain/dates";
 import { buildPublicSchedule } from "../domain/public-schedule";
+import { isInRepertoire, move, nextPosition, titleKey, without } from "../domain/repertoire";
 
 // ── Ministries and roles ────────────────────────────────────────────────────
 
@@ -309,5 +312,101 @@ export async function publicSchedule(db: Db, fromDay: string) {
       .from(assignments)
       .innerJoin(volunteers, eq(volunteers.id, assignments.volunteerId)),
   ]);
-  return buildPublicSchedule(evs, ms, rows);
+  const tunes = await db
+    .select({ eventId: eventSongs.eventId, position: eventSongs.position, title: songs.title, key: eventSongs.key })
+    .from(eventSongs)
+    .innerJoin(songs, eq(songs.id, eventSongs.songId));
+  return buildPublicSchedule(evs, ms, rows, tunes);
+}
+
+// ── Songs and repertoire (R13–R16) ──────────────────────────────────────────
+
+/** Add a song to the catalogue. A repeated title (ignoring case and accents)
+ *  violates the unique index on `title_key`. */
+export async function createSong(db: Db, input: { title: string; defaultKey?: string | null }) {
+  const title = input.title.trim();
+  const [row] = await db
+    .insert(songs)
+    .values({ title, titleKey: titleKey(title), defaultKey: input.defaultKey ?? null })
+    .returning();
+  return row;
+}
+
+/** The catalogue, with in how many events each song is used. */
+export async function listSongs(db: Db) {
+  const [all, used] = await Promise.all([
+    db.select().from(songs).orderBy(asc(songs.title)),
+    db.select({ songId: eventSongs.songId, n: count() }).from(eventSongs).groupBy(eventSongs.songId),
+  ]);
+  const uses = new Map(used.map((u) => [u.songId, Number(u.n)]));
+  return all.map((s) => ({ ...s, uses: uses.get(s.id) ?? 0 }));
+}
+
+export class SongInUseError extends Error {
+  constructor(public events: number) {
+    super(`song is used in ${events} events`);
+  }
+}
+
+/** Remove a song from the catalogue; blocked while any event uses it (R16). */
+export async function deleteSong(db: Db, songId: number) {
+  const [{ n }] = await db.select({ n: count() }).from(eventSongs).where(eq(eventSongs.songId, songId));
+  if (Number(n) > 0) throw new SongInUseError(Number(n));
+  await db.delete(songs).where(eq(songs.id, songId));
+}
+
+/** The repertoire of an event, in order. */
+export async function eventRepertoire(db: Db, eventId: number) {
+  return db
+    .select({ id: eventSongs.id, songId: songs.id, title: songs.title, key: eventSongs.key, position: eventSongs.position })
+    .from(eventSongs)
+    .innerJoin(songs, eq(songs.id, eventSongs.songId))
+    .where(eq(eventSongs.eventId, eventId))
+    .orderBy(asc(eventSongs.position));
+}
+
+export class DuplicateSongError extends Error {}
+
+/** Add a song at the end of an event's repertoire, in `key` or the song's
+ *  default key (R14). The same song twice is refused (R15). */
+export async function addToRepertoire(db: Db, input: { eventId: number; songId: number; key?: string | null }) {
+  await db.transaction(async (tx) => {
+    const [song] = await tx.select().from(songs).where(eq(songs.id, input.songId));
+    if (!song) throw new Error(`song ${input.songId} not found`);
+    const items = await tx.select().from(eventSongs).where(eq(eventSongs.eventId, input.eventId));
+    if (isInRepertoire(items, input.songId)) throw new DuplicateSongError();
+    await tx.insert(eventSongs).values({
+      eventId: input.eventId,
+      songId: input.songId,
+      position: nextPosition(items),
+      key: input.key ?? song.defaultKey,
+    });
+  });
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+async function renumber(tx: Tx, ids: number[]) {
+  for (const [i, id] of ids.entries()) await tx.update(eventSongs).set({ position: i + 1 }).where(eq(eventSongs.id, id));
+}
+
+/** Move an item one place up or down; numbering stays 1, 2, 3… */
+export async function moveInRepertoire(db: Db, eventId: number, itemId: number, direction: "up" | "down") {
+  await db.transaction(async (tx) => {
+    const items = await tx.select().from(eventSongs).where(eq(eventSongs.eventId, eventId));
+    await renumber(tx, move(items, itemId, direction));
+  });
+}
+
+export async function removeFromRepertoire(db: Db, eventId: number, itemId: number) {
+  await db.transaction(async (tx) => {
+    const items = await tx.select().from(eventSongs).where(eq(eventSongs.eventId, eventId));
+    await tx.delete(eventSongs).where(and(eq(eventSongs.id, itemId), eq(eventSongs.eventId, eventId)));
+    await renumber(tx, without(items, itemId));
+  });
+}
+
+/** Change the key of one item; other events are untouched (R14). */
+export async function setRepertoireKey(db: Db, eventId: number, itemId: number, key: string | null) {
+  await db.update(eventSongs).set({ key }).where(and(eq(eventSongs.id, itemId), eq(eventSongs.eventId, eventId)));
 }

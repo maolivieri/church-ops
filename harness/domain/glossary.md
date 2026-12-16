@@ -22,3 +22,6 @@ bridge.
 | Sessão | A signed-in browser, 30 days, cookie `church_ops_session` | `sessions`, `leaderForSession` |
 | Link da escala | A leader's secret, read-only URL (`/escala/<token>`) to send to volunteers; one per leader, renewable (R12) | `share_links`, `rotateShareLink`, `shareLinkForLeader` |
 | Vaga aberta | A place in a role at a service that nobody has taken yet, shown on the public schedule | `PublicRole.open` in `src/domain/public-schedule.ts` |
+| Música | A song in the shared catalogue: title and optional default key | `songs` table, `createSong` |
+| Repertório | The ordered list of songs (with key) for one service | `event_songs` table, `eventRepertoire` |
+| Tom | The musical key a song is played in (G, F#, Bb, Am…); per repertoire line, defaulting to the song's | `event_songs.key`, `normalizeKey` |

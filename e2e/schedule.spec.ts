@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
+/**
+ * The sign-in throttle (3 links per e-mail per 15 minutes) leaves no room for
+ * a fourth sign-in in this file. The share-link test keeps its session here
+ * and the repertoire test reuses it instead of asking for another link.
+ */
+type Session = Awaited<ReturnType<ReturnType<Page["context"]>["storageState"]>>;
+let leaderSession: Session | null = null;
+
 /** Ask for a sign-in link; the server (in log mode) writes it to a file. */
 async function signIn(page: Page) {
   fs.rmSync(process.env.E2E_MAIL_FILE!, { force: true });
@@ -85,6 +93,7 @@ test("a leader builds a schedule from scratch, then signs out", async ({ page })
 
 test("a leader shares a read-only schedule link that a visitor can open", async ({ page, browser }) => {
   await signIn(page);
+  leaderSession = await page.context().storageState();
   await page.goto("/ministries");
   await page.getByLabel("Nome do ministério").fill("Recepção");
   await page.getByRole("button", { name: "Criar ministério" }).click();
@@ -136,4 +145,51 @@ test("a made-up schedule link is a 404", async ({ page }) => {
 test("a visitor does not see the schedule link block", async ({ page }) => {
   await page.goto("/events");
   await expect(page.getByTestId("share-link")).toHaveCount(0);
+});
+
+test("a leader builds a repertoire that the public link shows in order", async ({ browser, baseURL }) => {
+  // Reuse the earlier session when there is one (see the note at the top)
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
+  await page.goto("/songs");
+  for (const title of ["Música A", "Música B"]) {
+    await page.getByLabel("Título da música").fill(title);
+    await page.getByRole("button", { name: "Cadastrar música" }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+  }
+  await page.getByLabel("Título da música").fill("música a");
+  await page.getByRole("button", { name: "Cadastrar música" }).click();
+  await expect(page.getByText("Já existe uma música com esse título.")).toBeVisible();
+
+  await page.goto("/events");
+  await page.getByLabel("Título").fill("Culto com repertório");
+  await page.getByLabel("Data").fill("2099-03-01");
+  await page.getByRole("button", { name: "Criar evento" }).click();
+  await expect(page.getByRole("heading", { name: "Culto com repertório" })).toBeVisible();
+
+  const repertoire = page.getByRole("region", { name: "Repertório" });
+  for (const [title, key] of [["Música A", "G"], ["Música B", "D"]]) {
+    await repertoire.getByLabel("Música para o repertório").selectOption({ label: title });
+    await repertoire.getByLabel("Tom neste culto").fill(key);
+    await repertoire.getByRole("button", { name: "Adicionar ao repertório" }).click();
+    await expect(repertoire.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+  }
+  await repertoire.getByRole("button", { name: "Subir Música B" }).click();
+  await expect(repertoire.getByRole("listitem").first()).toContainText("Música B");
+
+  await page.goto("/events");
+  // A link may already exist (from the share-link test): renewing it replaces
+  // the one on the page only after the redirect lands, so wait for a new value.
+  const linkField = page.getByLabel("Link da escala");
+  const before = (await linkField.count()) ? await linkField.inputValue() : null;
+  await page.getByRole("button", { name: /Gerar (novo )?link/ }).click();
+  await expect(linkField).toBeVisible();
+  await expect.poll(() => linkField.inputValue()).not.toBe(before);
+  const link = await linkField.inputValue();
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(link);
+  const items = visitor.getByRole("region", { name: "Culto com repertório" }).getByRole("listitem");
+  await expect(items.nth(0)).toContainText("Música B · tom D");
+  await expect(items.nth(1)).toContainText("Música A · tom G");
 });

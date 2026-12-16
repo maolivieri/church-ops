@@ -30,6 +30,19 @@ export default async function PublicSchedulePage({ params }: { params: Promise<{
         <section key={e.id} className="card" aria-label={e.title}>
           <h2>{e.title}</h2>
           <p className="muted">{formatDay(e.date)} · {e.time}</p>
+          {e.songs.length > 0 && (
+            <div>
+              <h3>Repertório</h3>
+              <ol>
+                {e.songs.map((s, i) => (
+                  <li key={i}>
+                    {s.title}
+                    {s.key && <span className="muted"> · tom {s.key}</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
           {e.ministries.map((m) => (
             <div key={m.name}>
               <h3>{m.name}</h3>

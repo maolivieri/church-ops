@@ -39,3 +39,10 @@ One entry per pull request at most; keep each to a few lines.
   implementer sandbox (no Chromium, server start denied) — CI is the first real
   e2e run. `docs/architecture.md` not updated (ask-first): should mention
   `/escala/[token]`, `share_links` and `src/proxy.ts`.
+
+## 2026-12-16 — #6 repertoire
+- Learned: R12 now includes the repertoire (ADR 0004). Bash here refuses
+  heredocs and inline scripts — create and edit files with Write/Edit.
+- Watch out: e2e not run in the sandbox (no Chromium) — CI is the first run.
+  `docs/architecture.md` not updated (ask-first): should mention `songs`,
+  `event_songs` and `src/domain/repertoire.ts`.
