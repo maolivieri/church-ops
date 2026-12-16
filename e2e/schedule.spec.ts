@@ -121,6 +121,8 @@ test("a leader shares a read-only schedule link that a visitor can open", async 
   // Renewing kills the old link
   await page.goto("/events");
   await page.getByRole("button", { name: "Gerar novo link" }).click();
+  // The old link is still on the page until the redirect lands; wait for it
+  await expect(page.getByText("Link da escala atualizado")).toBeVisible();
   const renewed = await page.getByLabel("Link da escala").inputValue();
   expect(renewed).not.toBe(link);
   expect((await visitor.goto(link))?.status()).toBe(404);
