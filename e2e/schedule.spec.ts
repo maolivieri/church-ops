@@ -106,8 +106,10 @@ test("a leader shares a read-only schedule link that a visitor can open", async 
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(link);
   await expect(visitor.getByRole("heading", { name: "Culto aberto" })).toBeVisible();
-  await expect(visitor.getByText("Porta:")).toBeVisible();
-  await expect(visitor.getByText("vaga aberta")).toBeVisible();
+  // The earlier test's service is also listed, so look inside this one
+  const service = visitor.getByRole("region", { name: "Culto aberto" });
+  await expect(service.getByText("Porta:")).toBeVisible();
+  await expect(service.getByRole("listitem").filter({ hasText: "Porta:" }).first().getByText("vaga aberta")).toBeVisible();
   await expect(visitor.getByRole("link")).toHaveCount(0);
   await expect(visitor.getByRole("button")).toHaveCount(0);
 
