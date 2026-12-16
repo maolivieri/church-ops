@@ -89,7 +89,8 @@ test("a leader shares a read-only schedule link that a visitor can open", async 
   await page.getByLabel("Nome do ministério").fill("Recepção");
   await page.getByRole("button", { name: "Criar ministério" }).click();
   await page.getByLabel("Nova função em Recepção").fill("Porta");
-  await page.getByRole("button", { name: "Adicionar função" }).click();
+  await page.getByRole("region", { name: "Recepção" }).getByRole("button", { name: "Adicionar função" }).click();
+  await expect(page.getByText("Porta · 1 por evento")).toBeVisible();
   await page.goto("/events");
   await page.getByLabel("Título").fill("Culto aberto");
   await page.getByLabel("Data").fill("2099-02-01");
