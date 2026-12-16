@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
+/**
+ * The sign-in throttle (3 links per e-mail per 15 minutes) leaves no room for
+ * a fourth sign-in in this file. The share-link test keeps its session here
+ * and the repertoire test reuses it instead of asking for another link.
+ */
+type Session = Awaited<ReturnType<ReturnType<Page["context"]>["storageState"]>>;
+let leaderSession: Session | null = null;
+
 /** Ask for a sign-in link; the server (in log mode) writes it to a file. */
 async function signIn(page: Page) {
   fs.rmSync(process.env.E2E_MAIL_FILE!, { force: true });
@@ -85,6 +93,7 @@ test("a leader builds a schedule from scratch, then signs out", async ({ page })
 
 test("a leader shares a read-only schedule link that a visitor can open", async ({ page, browser }) => {
   await signIn(page);
+  leaderSession = await page.context().storageState();
   await page.goto("/ministries");
   await page.getByLabel("Nome do ministério").fill("Recepção");
   await page.getByRole("button", { name: "Criar ministério" }).click();
@@ -138,8 +147,11 @@ test("a visitor does not see the schedule link block", async ({ page }) => {
   await expect(page.getByTestId("share-link")).toHaveCount(0);
 });
 
-test("a leader builds a repertoire that the public link shows in order", async ({ page, browser }) => {
-  await signIn(page);
+test("a leader builds a repertoire that the public link shows in order", async ({ browser, baseURL }) => {
+  // Reuse the earlier session when there is one (see the note at the top)
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
   await page.goto("/songs");
   for (const title of ["Música A", "Música B"]) {
     await page.getByLabel("Título da música").fill(title);
