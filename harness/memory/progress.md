@@ -30,3 +30,12 @@ One entry per pull request at most; keep each to a few lines.
   CI is the first real run. `docs/architecture.md` and `.env.example` were not
   updated (ask-first / denied); they should mention APP_URL, RESEND_API_KEY,
   MAIL_FROM, MAIL_MODE, db:add-leader.
+
+## 2026-12-16 — #3 public schedule link
+- Learned: Next 16 uses `src/proxy.ts` (not `middleware.ts`). It marks `/escala/*`
+  with `x-public-page` so the root layout drops the header (leader e-mail, edit
+  links) without moving existing pages into a route group.
+- Watch out: e2e and a local `next start` smoke test were not possible in the
+  implementer sandbox (no Chromium, server start denied) — CI is the first real
+  e2e run. `docs/architecture.md` not updated (ask-first): should mention
+  `/escala/[token]`, `share_links` and `src/proxy.ts`.
