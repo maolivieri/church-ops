@@ -24,4 +24,5 @@ bridge.
 | Vaga aberta | A place in a role at a service that nobody has taken yet, shown on the public schedule | `PublicRole.open` in `src/domain/public-schedule.ts` |
 | Música | A song in the shared catalogue: title and optional default key | `songs` table, `createSong` |
 | Repertório | The ordered list of songs (with key) for one service | `event_songs` table, `eventRepertoire` |
+| Cifra | A song's chord chart: plain text with chords on their own line above the lyrics, written in the default key and shown transposed to each service's key (R17) | `songs.chart`, `transposeChart` |
 | Tom | The musical key a song is played in (G, F#, Bb, Am…); per repertoire line, defaulting to the song's | `event_songs.key`, `normalizeKey` |

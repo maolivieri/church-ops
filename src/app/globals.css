@@ -32,3 +32,5 @@ fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
 .flash.error { background: #fee2e2; color: var(--err); }
 .flash.warning { background: #fef3c7; color: var(--warn); }
 .danger-zone { margin-top: 32px; }
+.chart pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }
+.chart textarea, textarea.chart-input { font-family: ui-monospace, Menlo, Consolas, monospace; width: 100%; box-sizing: border-box; }

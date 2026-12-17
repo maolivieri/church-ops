@@ -1,6 +1,8 @@
 import { getDb } from "@/db/client";
 import { listSongs } from "@/data/repo";
-import { createSong, deleteSong } from "../actions";
+import { chartForEvent, MAX_CHART_LENGTH } from "@/domain/chart";
+import { createSong, deleteSong, saveSongChart } from "../actions";
+import { ChartView } from "../chart-view";
 import { Flash, type SearchParams } from "../flash";
 import { currentLeader } from "../session";
 
@@ -33,6 +35,25 @@ export default async function SongsPage({ searchParams }: { searchParams: Search
                 <input type="hidden" name="songId" value={s.id} />
                 <button className="link" aria-label={`Excluir ${s.title}`}>excluir</button>
               </form>
+            )}
+            <ChartView chart={chartForEvent(s.chart, s.defaultKey, s.defaultKey)} title={s.title} />
+            {canEdit && (
+              <details>
+                <summary>{s.chart ? "Editar cifra" : "Adicionar cifra"}</summary>
+                <form action={saveSongChart}>
+                  <input type="hidden" name="songId" value={s.id} />
+                  <textarea
+                    name="chart"
+                    className="chart-input"
+                    rows={10}
+                    maxLength={MAX_CHART_LENGTH}
+                    defaultValue={s.chart ?? ""}
+                    aria-label={`Cifra de ${s.title}`}
+                    placeholder={"Acordes em linha própria, acima da letra, no tom padrão da música."}
+                  />
+                  <button aria-label={`Salvar cifra de ${s.title}`}>Salvar cifra</button>
+                </form>
+              </details>
             )}
           </li>
         ))}

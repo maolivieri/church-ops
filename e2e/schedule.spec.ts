@@ -193,3 +193,37 @@ test("a leader builds a repertoire that the public link shows in order", async (
   await expect(items.nth(0)).toContainText("Música B · tom D");
   await expect(items.nth(1)).toContainText("Música A · tom G");
 });
+
+test("a leader saves a chart that every viewer sees in the service's key", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
+
+  await page.goto("/songs");
+  await page.getByLabel("Título da música").fill("Cifra Teste");
+  await page.getByLabel("Tom padrão").fill("G");
+  await page.getByRole("button", { name: "Cadastrar música" }).click();
+  const song = page.getByRole("listitem").filter({ hasText: "Cifra Teste" });
+  await song.getByText("Adicionar cifra").click();
+  await song.getByRole("textbox", { name: "Cifra de Cifra Teste" }).fill("G   D/F#   Em7\nGrande é o Senhor");
+  await song.getByRole("button", { name: "Salvar cifra de Cifra Teste" }).click();
+
+  await page.goto("/events");
+  await page.getByLabel("Título").fill("Culto com cifra");
+  await page.getByLabel("Data").fill("2099-04-05");
+  await page.getByRole("button", { name: "Criar evento" }).click();
+  const repertoire = page.getByRole("region", { name: "Repertório" });
+  await repertoire.getByLabel("Música para o repertório").selectOption({ label: "Cifra Teste" });
+  await repertoire.getByLabel("Tom neste culto").fill("A");
+  await repertoire.getByRole("button", { name: "Adicionar ao repertório" }).click();
+  await repertoire.getByText("Cifra", { exact: true }).click();
+  await expect(repertoire.locator("pre")).toHaveText("A   E/G#   F#m7\nGrande é o Senhor");
+
+  // A visitor sees it too and cannot edit it
+  const visitor = await (await browser.newContext({ baseURL })).newPage();
+  await visitor.goto(page.url());
+  await visitor.getByRole("region", { name: "Repertório" }).getByText("Cifra", { exact: true }).click();
+  await expect(visitor.locator("pre")).toHaveText("A   E/G#   F#m7\nGrande é o Senhor");
+  await visitor.goto("/songs");
+  await expect(visitor.getByRole("button", { name: /Salvar cifra/ })).toHaveCount(0);
+});

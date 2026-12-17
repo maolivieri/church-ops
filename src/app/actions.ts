@@ -8,6 +8,7 @@ import { getDb, isUniqueViolation } from "@/db/client";
 import * as repo from "@/data/repo";
 import { isDay } from "@/domain/dates";
 import { ISSUE_LABEL } from "@/domain/schedule";
+import { MAX_CHART_LENGTH } from "@/domain/chart";
 import { inUseMessage, normalizeKey } from "@/domain/repertoire";
 import { normalizeEmail } from "@/domain/access";
 import { appUrl, sendLoginLink } from "./mailer";
@@ -157,6 +158,25 @@ export async function createSong(form: FormData) {
     throw err;
   }
   revalidatePath("/songs");
+}
+
+export async function saveSongChart(form: FormData) {
+  await requireLeader();
+  const input = parse(
+    z.object({
+      songId: id,
+      chart: z
+        .string()
+        .max(MAX_CHART_LENGTH, "A cifra é grande demais (máximo de 20 mil caracteres).")
+        .transform((s) => s.replace(/\r\n?/g, "\n").trimEnd())
+        .transform((s) => (s.trim() === "" ? null : s)),
+    }),
+    { songId: form.get("songId"), chart: String(form.get("chart") ?? "") },
+    "/songs",
+  );
+  await repo.setSongChart(await getDb(), input.songId, input.chart);
+  revalidatePath("/songs");
+  revalidatePath("/events", "layout");
 }
 
 export async function deleteSong(form: FormData) {
