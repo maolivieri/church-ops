@@ -50,7 +50,7 @@ jobs:
       contents: read
       issues: write
       id-token: write
-    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-refine.yml@v1.5
+    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-refine.yml@v1.6
     with:
       issue: ${{ github.event.issue.number }}
     secrets:
@@ -66,7 +66,7 @@ jobs:
       issues: write
       pull-requests: write
       id-token: write
-    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-implement.yml@v1.5
+    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-implement.yml@v1.6
     with:
       issue: ${{ github.event.issue.number }}
       setup: npm ci
@@ -85,7 +85,7 @@ jobs:
       issues: write
       pull-requests: write
       id-token: write
-    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-implement.yml@v1.5
+    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-implement.yml@v1.6
     with:
       issue: ${{ github.event.issue.number }}
       setup: npm ci
@@ -109,7 +109,7 @@ jobs:
       issues: read
       actions: read
       id-token: write
-    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-fix.yml@v1.5
+    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-fix.yml@v1.6
     with:
       pr: ${{ github.event.pull_request.number }}
       branch: ${{ github.event.pull_request.head.ref }}
@@ -129,7 +129,7 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-review.yml@v1.5
+    uses: maolivieri/agentic-dev-harness/.github/workflows/agent-review.yml@v1.6
     with:
       pr: ${{ github.event.pull_request.number }}
     secrets:
