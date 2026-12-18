@@ -20,7 +20,6 @@
     ],
     "deny": [
       "Read(./.env)",
-      "Read(./.env.*)",
       "Read(/data/**)",
       "Edit(./.github/**)",
       "Edit(./.claude/**)",
@@ -35,7 +34,12 @@
       "Bash(gh pr review:*)",
       "Bash(gh repo edit:*)",
       "Bash(gh secret:*)",
-      "Bash(gh api:*)"
+      "Bash(gh api:*)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.development)",
+      "Read(./.env.production)",
+      "Read(./.env.test)"
     ]
   }
 }
