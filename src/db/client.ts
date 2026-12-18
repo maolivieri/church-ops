@@ -41,12 +41,37 @@ export function createPgDb(url: string): Db {
 // not open a second PGlite on the same folder.
 const g = globalThis as { __churchOpsDb?: Promise<Db> };
 
-/** DATABASE_URL → Postgres (Supabase); otherwise PGlite in PGLITE_DIR
- *  (default data/pglite, gitignored). */
+export type DbChoice = { kind: "postgres"; url: string } | { kind: "pglite" };
+
+/**
+ * Which database to open. Pure, so every branch is testable.
+ * - DATABASE_URL set → Postgres.
+ * - Production without DATABASE_URL → error, unless DB_MODE=local (only the
+ *   e2e run sets it). A silent PGlite on a serverless host would lose data.
+ * - Otherwise (development, tests) → PGlite.
+ */
+export function chooseDb(env: {
+  NODE_ENV?: string;
+  DATABASE_URL?: string;
+  DB_MODE?: string;
+}): DbChoice {
+  if (env.DATABASE_URL) return { kind: "postgres", url: env.DATABASE_URL };
+  if (env.NODE_ENV === "production" && env.DB_MODE !== "local") {
+    throw new Error("DATABASE_URL is not set");
+  }
+  return { kind: "pglite" };
+}
+
+/** See `chooseDb`. PGlite lives in PGLITE_DIR (default data/pglite, gitignored). */
 export function getDb(): Promise<Db> {
-  g.__churchOpsDb ??= process.env.DATABASE_URL
-    ? Promise.resolve(createPgDb(process.env.DATABASE_URL))
-    : createPgliteDb(process.env.PGLITE_DIR ?? path.join(process.cwd(), "data", "pglite"));
+  if (!g.__churchOpsDb) {
+    // Throws before caching, so a missing URL is reported on every call.
+    const choice = chooseDb(process.env);
+    g.__churchOpsDb =
+      choice.kind === "postgres"
+        ? Promise.resolve(createPgDb(choice.url))
+        : createPgliteDb(process.env.PGLITE_DIR ?? path.join(process.cwd(), "data", "pglite"));
+  }
   return g.__churchOpsDb;
 }
 

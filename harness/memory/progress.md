@@ -47,6 +47,10 @@ One entry per pull request at most; keep each to a few lines.
   `docs/architecture.md` not updated (ask-first): should mention `songs`,
   `event_songs` and `src/domain/repertoire.ts`.
 
+## 2026-12-18 — #33 database required in production
+- Learned: `chooseDb()` (src/db/client.ts) throws in production without `DATABASE_URL` unless `DB_MODE=local` (ADR 0006); e2e sets it in `playwright.config.ts`. `docs/deploy.md` is the deploy guide (pt-BR).
+- Watch out: any new production-mode script/server needs `DB_MODE=local` or a real `DATABASE_URL`.
+
 ## 2026-12-17 — #7 song charts
 - Learned: charts are transposed on read (`src/domain/chart.ts`, ADR 0005); the public link shows them too (R12 amended). Heredocs are refused by Bash here, use Write/Edit.
 - Watch out: `docs/architecture.md` not updated (ask-first): should mention `songs.chart` and `chart.ts`. e2e ran locally and passed.

@@ -23,6 +23,8 @@ export default defineConfig({
     env: {
       PGLITE_DIR: "data/e2e",
       DATABASE_URL: "",
+      // `next start` is production; allow PGlite there. Never set on Vercel.
+      DB_MODE: "local",
       APP_URL: `http://127.0.0.1:${PORT}`,
       MAIL_MODE: "log",
       DEV_MAIL_FILE: MAIL_FILE,
