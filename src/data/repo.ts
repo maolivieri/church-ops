@@ -313,7 +313,14 @@ export async function publicSchedule(db: Db, fromDay: string) {
       .innerJoin(volunteers, eq(volunteers.id, assignments.volunteerId)),
   ]);
   const tunes = await db
-    .select({ eventId: eventSongs.eventId, position: eventSongs.position, title: songs.title, key: eventSongs.key })
+    .select({
+      eventId: eventSongs.eventId,
+      position: eventSongs.position,
+      title: songs.title,
+      key: eventSongs.key,
+      chart: songs.chart,
+      defaultKey: songs.defaultKey,
+    })
     .from(eventSongs)
     .innerJoin(songs, eq(songs.id, eventSongs.songId));
   return buildPublicSchedule(evs, ms, rows, tunes);
@@ -342,6 +349,11 @@ export async function listSongs(db: Db) {
   return all.map((s) => ({ ...s, uses: uses.get(s.id) ?? 0 }));
 }
 
+/** Save (or clear, with null) a song's chord chart, written in its default key (R17). */
+export async function setSongChart(db: Db, songId: number, chart: string | null) {
+  await db.update(songs).set({ chart }).where(eq(songs.id, songId));
+}
+
 export class SongInUseError extends Error {
   constructor(public events: number) {
     super(`song is used in ${events} events`);
@@ -358,7 +370,15 @@ export async function deleteSong(db: Db, songId: number) {
 /** The repertoire of an event, in order. */
 export async function eventRepertoire(db: Db, eventId: number) {
   return db
-    .select({ id: eventSongs.id, songId: songs.id, title: songs.title, key: eventSongs.key, position: eventSongs.position })
+    .select({
+      id: eventSongs.id,
+      songId: songs.id,
+      title: songs.title,
+      key: eventSongs.key,
+      position: eventSongs.position,
+      chart: songs.chart,
+      defaultKey: songs.defaultKey,
+    })
     .from(eventSongs)
     .innerJoin(songs, eq(songs.id, eventSongs.songId))
     .where(eq(eventSongs.eventId, eventId))

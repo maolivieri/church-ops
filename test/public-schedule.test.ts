@@ -68,6 +68,34 @@ describe("share link and public schedule (R12)", () => {
     expect(json).not.toMatch(/ana@example|example\.test|viagem|2026-12-27|issues|candidates/);
   });
 
+  it("shows each song's chart moved to that service's key, and changing one service leaves the others (R14, R17)", async () => {
+    const song = await repo.createSong(db, { title: "Música A", defaultKey: "G" });
+    const other = (await repo.createEvent(db, { title: "Culto 2", date: "2026-12-27", time: "19:00" })).id;
+    await repo.setSongChart(db, song.id, "G  D/F#  Em7\nGrande é o Senhor");
+    await repo.addToRepertoire(db, { eventId: sunday, songId: song.id, key: "A" });
+    await repo.addToRepertoire(db, { eventId: other, songId: song.id });
+
+    let events = await repo.publicSchedule(db, "2026-12-16");
+    expect(events[0].songs[0].chart).toEqual({ text: "A  E/G#  F#m7\nGrande é o Senhor", warning: null });
+    expect(events[1].songs[0].chart).toEqual({ text: "G  D/F#  Em7\nGrande é o Senhor", warning: null });
+
+    const [line] = await repo.eventRepertoire(db, sunday);
+    await repo.setRepertoireKey(db, sunday, line.id, "F");
+    events = await repo.publicSchedule(db, "2026-12-16");
+    expect(events[0].songs[0].chart?.text).toBe("F  C/E  Dm7\nGrande é o Senhor");
+    expect(events[1].songs[0].chart?.text).toBe("G  D/F#  Em7\nGrande é o Senhor");
+  });
+
+  it("shows no chart for a song without one, and clears a chart with null", async () => {
+    const song = await repo.createSong(db, { title: "Música B", defaultKey: "C" });
+    await repo.addToRepertoire(db, { eventId: sunday, songId: song.id });
+    expect((await repo.publicSchedule(db, "2026-12-16"))[0].songs[0].chart).toBeNull();
+    await repo.setSongChart(db, song.id, "C");
+    expect((await repo.publicSchedule(db, "2026-12-16"))[0].songs[0].chart?.text).toBe("C");
+    await repo.setSongChart(db, song.id, null);
+    expect((await repo.publicSchedule(db, "2026-12-16"))[0].songs[0].chart).toBeNull();
+  });
+
   it("opens only with a token a leader holds", async () => {
     const token = await repo.rotateShareLink(db, leaderA, now);
     expect(await repo.shareLinkValid(db, token)).toBe(true);

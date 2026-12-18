@@ -4,6 +4,7 @@
  * can carry an e-mail, a warning or an unavailability, because its input has
  * none of them.
  */
+import { chartForEvent, type ShownChart } from "./chart";
 
 export interface PublicEventInput {
   id: number;
@@ -29,11 +30,15 @@ export interface PublicSongInput {
   position: number;
   title: string;
   key: string | null;
+  chart?: string | null;
+  defaultKey?: string | null;
 }
 
 export interface PublicSong {
   title: string;
   key: string | null;
+  /** The chord chart already moved to `key` (R17), or null. */
+  chart: ShownChart | null;
 }
 
 export interface PublicRole {
@@ -68,7 +73,7 @@ export function buildPublicSchedule(
     songs: songs
       .filter((s) => s.eventId === e.id)
       .sort((a, b) => a.position - b.position)
-      .map((s) => ({ title: s.title, key: s.key })),
+      .map((s) => ({ title: s.title, key: s.key, chart: chartForEvent(s.chart, s.defaultKey, s.key) })),
     ministries: ministries
       .filter((m) => m.roles.length > 0)
       .map((m) => ({

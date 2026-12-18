@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { publicSchedule, shareLinkValid } from "@/data/repo";
 import { formatDay } from "@/domain/dates";
+import { ChartView } from "../../chart-view";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function PublicSchedulePage({ params }: { params: Promise<{
                   <li key={i}>
                     {s.title}
                     {s.key && <span className="muted"> · tom {s.key}</span>}
+                    <ChartView chart={s.chart} title={s.title} />
                   </li>
                 ))}
               </ol>

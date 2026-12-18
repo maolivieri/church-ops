@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
+import { chartForEvent } from "@/domain/chart";
+import { ChartView } from "../../chart-view";
 import { eventRepertoire, eventSchedule, listSongs } from "@/data/repo";
 import { coverage, ISSUE_LABEL } from "@/domain/schedule";
 import { formatDay } from "@/domain/dates";
@@ -82,6 +84,7 @@ export default async function EventPage({
                   </form>
                 </>
               )}
+              <ChartView chart={chartForEvent(s.chart, s.defaultKey, s.key)} title={s.title} />
             </li>
           ))}
         </ol>

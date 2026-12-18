@@ -29,6 +29,13 @@
       "when": 1797423769737,
       "tag": "0003_low_kid_colt",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797540839379,
+      "tag": "0004_dizzy_beast",
+      "breakpoints": true
     }
   ]
 }

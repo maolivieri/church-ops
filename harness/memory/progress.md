@@ -46,3 +46,7 @@ One entry per pull request at most; keep each to a few lines.
 - Watch out: e2e not run in the sandbox (no Chromium) — CI is the first run.
   `docs/architecture.md` not updated (ask-first): should mention `songs`,
   `event_songs` and `src/domain/repertoire.ts`.
+
+## 2026-12-17 — #7 song charts
+- Learned: charts are transposed on read (`src/domain/chart.ts`, ADR 0005); the public link shows them too (R12 amended). Heredocs are refused by Bash here, use Write/Edit.
+- Watch out: `docs/architecture.md` not updated (ask-first): should mention `songs.chart` and `chart.ts`. e2e ran locally and passed.

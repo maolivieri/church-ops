@@ -125,8 +125,8 @@ describe("repertoire in the database", () => {
     await repo.addToRepertoire(db, { eventId: sunday, songId: a, key: "G" });
     const [first] = await repo.publicSchedule(db, "2099-01-01");
     expect(first.songs).toEqual([
-      { title: "Música B", key: "D" },
-      { title: "Música A", key: "G" },
+      { title: "Música B", key: "D", chart: null },
+      { title: "Música A", key: "G", chart: null },
     ]);
   });
 });

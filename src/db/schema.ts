@@ -130,6 +130,8 @@ export const songs = pgTable("songs", {
   title: text("title").notNull(),
   titleKey: text("title_key").notNull().unique(),
   defaultKey: text("default_key"),
+  /** Chord chart as plain text, written in the default key (R17). */
+  chart: text("chart"),
 });
 
 /** One line of an event's repertoire: a song, its place in the order and the
