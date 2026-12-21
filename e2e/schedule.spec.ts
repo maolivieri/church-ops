@@ -227,3 +227,68 @@ test("a leader saves a chart that every viewer sees in the service's key", async
   await visitor.goto("/songs");
   await expect(visitor.getByRole("button", { name: /Salvar cifra/ })).toHaveCount(0);
 });
+
+test("a leader saves and restores sound versions; a visitor with the link sees them and gets the PDFs", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
+
+  // A visitor is sent to sign in
+  const stranger = await (await browser.newContext({ baseURL })).newPage();
+  await stranger.goto("/som");
+  await expect(stranger).toHaveURL(/\/entrar/);
+
+  await page.goto("/som");
+  await page.getByLabel("Fader 1 A · nome").fill("Voz 1");
+  await page.getByLabel("Fader 1 A · entrada da mesa").fill("1");
+  await page.getByLabel("Fader 1 A · conector").fill("01e");
+  await page.getByLabel("Fader 1 A · cor do microfone").selectOption("rosa");
+  await page.getByLabel("Fader 1 · A = B").check();
+  await page.getByLabel("Fader 2 A · nome").fill("Violão");
+  await page.getByLabel("Fader 2 A · entrada da mesa").fill("2");
+  await page.getByLabel("Fader 2 A · conector").fill("01E"); // same connector, other input → warning
+  await page.getByLabel("Nota da versão").fill("primeira");
+  await page.getByRole("button", { name: "Salvar nova versão" }).click();
+  await expect(page.getByRole("status")).toContainText("Versão salva, com 1 aviso");
+  await expect(page.getByRole("region", { name: "Avisos do patch" })).toContainText("conector 01E");
+
+  await page.getByLabel("Mix 1 · nome").fill("Monitor chão");
+  await page.getByRole("button", { name: "Salvar nova versão" }).click();
+  const versions = page.getByRole("region", { name: "Versões" });
+  await expect(versions.getByRole("listitem")).toHaveCount(2);
+  await expect(versions.getByRole("listitem").first()).toContainText("atual");
+
+  // Restoring the first version adds a third; none is lost
+  await page.getByRole("button", { name: /Restaurar versão/ }).last().click();
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByLabel("Mix 1 · nome")).toHaveValue("");
+
+  // PDFs
+  for (const kind of ["etiqueta", "calibracao", "geral", "patches", "modelo-etiqueta", "modelo-etiqueta-ab", "modelo-geral", "modelo-patches"]) {
+    const res = await page.request.get(`/som/pdf/${kind}`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toBe("application/pdf");
+    expect((await res.body()).subarray(0, 4).toString()).toBe("%PDF");
+  }
+  expect((await stranger.request.get("/som/pdf/etiqueta", { maxRedirects: 0 })).status()).toBe(303);
+
+  // The visitor link is the leader's schedule link
+  await page.goto("/events");
+  const field = page.getByLabel("Link da escala");
+  const before = (await field.count()) ? await field.inputValue() : null;
+  await page.getByRole("button", { name: /Gerar (novo )?link/ }).click();
+  await expect(field).toBeVisible();
+  await expect.poll(() => field.inputValue()).not.toBe(before);
+  const token = (await field.inputValue()).split("/escala/")[1];
+
+  const visitor = await (await browser.newContext({ baseURL })).newPage();
+  await visitor.goto(`/som/${token}`);
+  await expect(visitor.getByRole("heading", { name: "Som" })).toBeVisible();
+  await expect(visitor.getByRole("region", { name: "Faders" })).toContainText("Voz 1");
+  await expect(visitor.locator("body")).not.toContainText(process.env.E2E_LEADER!);
+  await expect(visitor.getByRole("button")).toHaveCount(0);
+  await expect(visitor.getByRole("link", { name: "Entrar" })).toHaveCount(0);
+  expect((await visitor.request.get(`/som/${token}/pdf/etiqueta`)).status()).toBe(200);
+  expect((await visitor.goto("/som/inventado"))?.status()).toBe(404);
+  expect((await visitor.request.get("/som/inventado/pdf/etiqueta")).status()).toBe(404);
+});

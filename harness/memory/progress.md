@@ -51,6 +51,10 @@ One entry per pull request at most; keep each to a few lines.
 - Learned: `chooseDb()` (src/db/client.ts) throws in production without `DATABASE_URL` unless `DB_MODE=local` (ADR 0006); e2e sets it in `playwright.config.ts`. `docs/deploy.md` is the deploy guide (pt-BR).
 - Watch out: any new production-mode script/server needs `DB_MODE=local` or a real `DATABASE_URL`.
 
+## 2026-12-21 — #40 sound area
+- Learned: `/som` (leader editor + PDFs, `?v=` for old versions) and `/som/[token]` (visitor, reuses the R12 link; `src/proxy.ts` matches `/som/:path+` but not `/som`). PDF sizes are decided in `src/domain/sound.ts`; `src/app/som/pdf.ts` only draws. jsPDF output is uncompressed, so tests read the PDF text. The sign-in throttle (3 links) leaves no room for a new e2e file: add tests to `e2e/schedule.spec.ts` and reuse `leaderSession`.
+- Watch out: rotating the share link redirects; read the field with `expect.poll(...).not.toBe(before)`. `docs/architecture.md` not updated (ask-first): should mention `sound_versions`, `src/domain/sound.ts`, `src/app/som/`. Not done: a fictitious seed for the sound area (the area starts empty).
+
 ## 2026-12-17 — #7 song charts
 - Learned: charts are transposed on read (`src/domain/chart.ts`, ADR 0005); the public link shows them too (R12 amended). Heredocs are refused by Bash here, use Write/Edit.
 - Watch out: `docs/architecture.md` not updated (ask-first): should mention `songs.chart` and `chart.ts`. e2e ran locally and passed.

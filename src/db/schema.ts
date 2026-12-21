@@ -1,4 +1,5 @@
-import { pgTable, integer, text, primaryKey, uniqueIndex, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, integer, text, primaryKey, uniqueIndex, timestamp, jsonb } from "drizzle-orm/pg-core";
+import type { SoundData } from "../domain/sound";
 
 /** A ministry: worship, media, welcome team, kids… */
 export const ministries = pgTable("ministries", {
@@ -151,3 +152,13 @@ export const eventSongs = pgTable(
   },
   (t) => [uniqueIndex("event_songs_event_song").on(t.eventId, t.songId)],
 );
+
+/** One saved version of the sound area (R19): a full snapshot. Rows are only
+ *  ever inserted — never updated or deleted. `savedBy` is the leader's e-mail. */
+export const soundVersions = pgTable("sound_versions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  savedBy: text("saved_by").notNull(),
+  note: text("note"),
+  data: jsonb("data").$type<SoundData>().notNull(),
+});

@@ -25,4 +25,14 @@ bridge.
 | Música | A song in the shared catalogue: title and optional default key | `songs` table, `createSong` |
 | Repertório | The ordered list of songs (with key) for one service | `event_songs` table, `eventRepertoire` |
 | Cifra | A song's chord chart: plain text with chords on their own line above the lyrics, written in the default key and shown transposed to each service's key (R17) | `songs.chart`, `transposeChart` |
+| Som | The sound team's area: desk patch, snakes, mixes and the desk label, saved as versions (R18–R20) | `src/domain/sound.ts`, `src/app/som/` |
+| Fader | One of the 30 strips of the sound desk; each has a page A and a page B (the desk's two layers) | `SoundData.faders` |
+| A = B | A fader that is the same on both pages: its label cell is whole, otherwise split A (top) / B (bottom) | `Fader.same`, `sideB` |
+| Entrada (da mesa) | A physical input of the desk (1–32, ST1-2, FX1…), free text | `Side.in` |
+| Medusa | A snake: the cable bundle from stage to desk; there are two (E esquerda, D direita), with inputs (`01E`), AUX outputs (`AUX4D`) and inactive connectors | `SoundData.medusas`, `snakeCells` |
+| Conector | A snake connector, e.g. `05E` = input 05 of the left snake | `Side.con` |
+| Patch | Which snake connector feeds which desk input and channel | `deskInputs`, `soundWarnings` |
+| Mix / efeito / matrix | The 14 monitor mixes (with the AUX output each leaves by), 4 effects and 4 matrixes | `SoundData.mixes`, `fx`, `mtx` |
+| Etiqueta (da mesa) | The strip of labels taped over the faders, in exact millimetres, with a printer correction (%) | `cellSize`, `tapePieces` |
+| Versão (do som) | An immutable snapshot of the whole sound area; saving or restoring makes a new one (R19) | `sound_versions`, `saveSoundVersion` |
 | Tom | The musical key a song is played in (G, F#, Bb, Am…); per repertoire line, defaulting to the song's | `event_songs.key`, `normalizeKey` |

@@ -3,7 +3,7 @@
  * tests run against an in-memory Postgres (PGlite).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, gte, isNull, like } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNull, like } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   assignments,
@@ -16,6 +16,7 @@ import {
   sessions,
   shareLinks,
   songs,
+  soundVersions,
   unavailability,
   volunteerRoles,
   volunteers,
@@ -33,6 +34,7 @@ import { checkAssignment, hasError, rankCandidates, type Candidate, type Issue, 
 import { monthOf } from "../domain/dates";
 import { buildPublicSchedule } from "../domain/public-schedule";
 import { isInRepertoire, move, nextPosition, titleKey, without } from "../domain/repertoire";
+import { soundSchema, type SoundData } from "../domain/sound";
 
 // ── Ministries and roles ────────────────────────────────────────────────────
 
@@ -429,4 +431,53 @@ export async function removeFromRepertoire(db: Db, eventId: number, itemId: numb
 /** Change the key of one item; other events are untouched (R14). */
 export async function setRepertoireKey(db: Db, eventId: number, itemId: number, key: string | null) {
   await db.update(eventSongs).set({ key }).where(and(eq(eventSongs.id, itemId), eq(eventSongs.eventId, eventId)));
+}
+
+// ── Sound area (R18, R19) ───────────────────────────────────────────────────
+
+export interface SoundVersionInfo {
+  id: number;
+  createdAt: Date;
+  savedBy: string;
+  note: string | null;
+}
+
+export type SoundVersion = SoundVersionInfo & { data: SoundData };
+
+/** Versions, newest first, without their (large) snapshot. */
+export async function listSoundVersions(db: Db): Promise<SoundVersionInfo[]> {
+  return db
+    .select({ id: soundVersions.id, createdAt: soundVersions.createdAt, savedBy: soundVersions.savedBy, note: soundVersions.note })
+    .from(soundVersions)
+    .orderBy(desc(soundVersions.id));
+}
+
+/** One version, or the latest when `id` is omitted. Null when there is none. */
+export async function getSoundVersion(db: Db, id?: number): Promise<SoundVersion | null> {
+  const [row] = await db
+    .select()
+    .from(soundVersions)
+    .where(id === undefined ? undefined : eq(soundVersions.id, id))
+    .orderBy(desc(soundVersions.id))
+    .limit(1);
+  return row ? { ...row, data: soundSchema.parse(row.data) } : null;
+}
+
+/** Save = a new version. Earlier versions are never touched (R19). */
+export async function saveSoundVersion(
+  db: Db,
+  input: { data: SoundData; savedBy: string; note?: string | null; now: Date },
+): Promise<SoundVersionInfo> {
+  const [row] = await db
+    .insert(soundVersions)
+    .values({ data: input.data, savedBy: input.savedBy, note: input.note || null, createdAt: input.now })
+    .returning({ id: soundVersions.id, createdAt: soundVersions.createdAt, savedBy: soundVersions.savedBy, note: soundVersions.note });
+  return row;
+}
+
+/** Restore = a new version with the old content. Null when `id` does not exist. */
+export async function restoreSoundVersion(db: Db, id: number, savedBy: string, now: Date): Promise<SoundVersionInfo | null> {
+  const old = await getSoundVersion(db, id);
+  if (!old) return null;
+  return saveSoundVersion(db, { data: old.data, savedBy, note: `Restaurada da versão ${old.id}`, now });
 }
