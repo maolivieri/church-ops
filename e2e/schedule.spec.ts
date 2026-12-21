@@ -13,7 +13,7 @@ let leaderSession: Session | null = null;
 async function signIn(page: Page) {
   fs.rmSync(process.env.E2E_MAIL_FILE!, { force: true });
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(process.env.E2E_LEADER!);
+  await page.getByLabel("Endereço para receber o link").fill(process.env.E2E_LEADER!);
   await page.getByRole("button", { name: "Enviar link" }).click();
   await expect(page.getByText(/enviamos um link/)).toBeVisible();
   await expect.poll(() => fs.existsSync(process.env.E2E_MAIL_FILE!)).toBe(true);
@@ -35,7 +35,7 @@ test("a visitor can read but not edit", async ({ page }) => {
 test("an address that is not a leader's gets the same answer and no link", async ({ page }) => {
   fs.rmSync(process.env.E2E_MAIL_FILE!, { force: true });
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill("visitante@example.test");
+  await page.getByLabel("Endereço para receber o link").fill("visitante@example.test");
   await page.getByRole("button", { name: "Enviar link" }).click();
   await expect(page.getByText(/enviamos um link/)).toBeVisible();
   expect(fs.existsSync(process.env.E2E_MAIL_FILE!)).toBe(false);
@@ -291,4 +291,93 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
   expect((await visitor.request.get(`/som/${token}/pdf/etiqueta`)).status()).toBe(200);
   expect((await visitor.goto("/som/inventado"))?.status()).toBe(404);
   expect((await visitor.request.get("/som/inventado/pdf/etiqueta")).status()).toBe(404);
+});
+
+test("a leader gives a volunteer a temporary password; she changes it, sees only her services and cannot edit", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
+
+  await page.goto("/ministries");
+  if (!(await page.getByText("Porta · 1 por evento").count())) {
+    await page.getByLabel("Nome do ministério").fill("Recepção");
+    await page.getByRole("button", { name: "Criar ministério" }).click();
+    await page.getByLabel("Nova função em Recepção").fill("Porta");
+    await page.getByRole("region", { name: "Recepção" }).getByRole("button", { name: "Adicionar função" }).click();
+  }
+  await page.goto("/volunteers");
+  await page.getByLabel("Nome", { exact: true }).fill("Ana Teste");
+  await page.getByLabel("E-mail", { exact: true }).fill("Ana@Example.test");
+  await page.getByLabel(/Porta/).check();
+  await page.getByRole("button", { name: "Adicionar voluntário" }).click();
+  await expect(page.getByRole("heading", { name: "Ana Teste" })).toBeVisible();
+
+  // The same e-mail (any case) cannot be used twice
+  await page.getByLabel("Nome", { exact: true }).fill("Outra Ana");
+  await page.getByLabel("E-mail", { exact: true }).fill("ana@example.test");
+  await page.getByRole("button", { name: "Adicionar voluntário" }).click();
+  await expect(page.getByText("Já existe um voluntário com esse e-mail.")).toBeVisible();
+
+  // A service where Ana is on the door
+  await page.goto("/events");
+  await page.getByLabel("Título").fill("Culto da Ana");
+  await page.getByLabel("Data").fill("2099-05-03");
+  await page.getByRole("button", { name: "Criar evento" }).click();
+  const slot = page.getByTestId("slot-Porta");
+  await slot.getByRole("button", { name: "Escalar" }).click();
+  await expect(slot.getByText("Ana Teste")).toBeVisible();
+
+  // Temporary password
+  await page.goto("/volunteers");
+  await page.getByLabel("Senha provisória de Ana Teste").fill("provisoria-2099");
+  await page.getByRole("region", { name: "Ana Teste" }).getByRole("button", { name: "Definir senha provisória" }).click();
+  await expect(page.getByText("Senha provisória definida")).toBeVisible();
+
+  const ana = await (await browser.newContext({ baseURL })).newPage();
+
+  // Wrong password and unknown e-mail look the same
+  const failure = async (email: string, password: string) => {
+    await ana.goto("/entrar");
+    await ana.getByLabel("E-mail", { exact: true }).fill(email);
+    await ana.getByLabel("Senha", { exact: true }).fill(password);
+    await ana.getByRole("button", { name: "Entrar com senha" }).click();
+    return ana.locator("p.flash").innerText();
+  };
+  const wrong = await failure("ana@example.test", "senha-errada-123");
+  expect(wrong).toContain("incorretos");
+  expect(await failure("ninguem@example.test", "senha-errada-123")).toBe(wrong);
+
+  await ana.goto("/entrar");
+  await ana.getByLabel("E-mail", { exact: true }).fill("ana@example.test");
+  await ana.getByLabel("Senha", { exact: true }).fill("provisoria-2099");
+  await ana.getByRole("button", { name: "Entrar com senha" }).click();
+  await expect(ana).toHaveURL(/\/trocar-senha/);
+
+  // Nothing else opens before the password is changed
+  await ana.goto("/events");
+  await expect(ana).toHaveURL(/\/trocar-senha/);
+  await ana.getByLabel("Nova senha", { exact: true }).fill("senha-da-ana-2099");
+  await ana.getByLabel("Repita a nova senha").fill("senha-da-ana-2099");
+  await ana.getByRole("button", { name: "Salvar senha" }).click();
+  await expect(ana).toHaveURL(/\/minhas-escalas/);
+  await expect(ana.getByRole("row", { name: /Culto da Ana/ })).toContainText("Porta");
+  await expect(ana.getByRole("row", { name: /Culto da Ana/ })).toContainText("Recepção");
+  await expect(ana.getByRole("button", { name: "Sair" })).toBeVisible();
+  await expect(ana.getByRole("link", { name: "Voluntários" })).toHaveCount(0);
+
+  // A leader's page sends her back with "Sem permissão"
+  for (const path of ["/volunteers", "/events", "/ministries", "/songs", "/som"]) {
+    await ana.goto(path);
+    await expect(ana).toHaveURL(/\/minhas-escalas/);
+    await expect(ana.getByText("Sem permissão.")).toBeVisible();
+  }
+  await expect(ana.getByRole("button", { name: /Criar|Adicionar|Escalar|Marcar/ })).toHaveCount(0);
+
+  // Signing out, then back in with the new password
+  await ana.getByRole("button", { name: "Sair" }).click();
+  await ana.goto("/entrar");
+  await ana.getByLabel("E-mail", { exact: true }).fill("ana@example.test");
+  await ana.getByLabel("Senha", { exact: true }).fill("senha-da-ana-2099");
+  await ana.getByRole("button", { name: "Entrar com senha" }).click();
+  await expect(ana).toHaveURL(/\/minhas-escalas/);
 });

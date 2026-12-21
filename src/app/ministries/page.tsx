@@ -2,13 +2,13 @@ import { getDb } from "@/db/client";
 import { listMinistries } from "@/data/repo";
 import { createMinistry, createRole } from "../actions";
 import { Flash, type SearchParams } from "../flash";
-import { currentLeader } from "../session";
+import { pageLeader } from "../session";
 
 export const dynamic = "force-dynamic";
 
 export default async function MinistriesPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
-  const [ministries, leader] = await Promise.all([listMinistries(await getDb()), currentLeader()]);
+  const [ministries, leader] = await Promise.all([listMinistries(await getDb()), pageLeader()]);
   const canEdit = !!leader;
   return (
     <>

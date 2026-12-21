@@ -11,9 +11,10 @@ import { ISSUE_LABEL } from "@/domain/schedule";
 import { MAX_CHART_LENGTH } from "@/domain/chart";
 import { inUseMessage, normalizeKey } from "@/domain/repertoire";
 import { normalizeEmail } from "@/domain/access";
+import { MAX_PASSWORD_LENGTH, passwordProblem } from "@/domain/password";
 import { soundFromFields, soundWarnings } from "@/domain/sound";
 import { appUrl, sendLoginLink } from "./mailer";
-import { requireLeader, SESSION_COOKIE } from "./session";
+import { currentPerson, requireLeader, SESSION_COOKIE, sessionToken } from "./session";
 
 const id = z.coerce.number().int().positive();
 const name = z.string().trim().min(1).max(100);
@@ -66,7 +67,12 @@ export async function createVolunteer(form: FormData) {
     { name: form.get("name"), email: form.get("email") || null, roleIds: form.getAll("roleIds") },
     "/volunteers",
   );
-  await repo.createVolunteer(await getDb(), input);
+  try {
+    await repo.createVolunteer(await getDb(), input);
+  } catch (err) {
+    if (isUniqueViolation(err)) back("/volunteers", { error: "Já existe um voluntário com esse e-mail." });
+    throw err;
+  }
   revalidatePath("/volunteers");
 }
 
@@ -303,12 +309,7 @@ export async function requestLogin(form: FormData) {
   back("/entrar", { info: "Se este e-mail é de um líder, enviamos um link para entrar. Ele vale por 15 minutos." });
 }
 
-export async function confirmLogin(form: FormData) {
-  const token = parse(z.string().min(1).max(200), form.get("token"), "/entrar");
-  const session = await repo.consumeLoginToken(await getDb(), token, new Date());
-  if (!session) {
-    back("/entrar", { error: "Este link expirou ou já foi usado. Peça um novo abaixo." });
-  }
+async function setSessionCookie(session: { sessionToken: string; expiresAt: Date }) {
   (await cookies()).set(SESSION_COOKIE, session.sessionToken, {
     httpOnly: true,
     sameSite: "lax",
@@ -316,7 +317,72 @@ export async function confirmLogin(form: FormData) {
     path: "/",
     expires: session.expiresAt,
   });
+}
+
+export async function confirmLogin(form: FormData) {
+  const token = parse(z.string().min(1).max(200), form.get("token"), "/entrar");
+  const session = await repo.consumeLoginToken(await getDb(), token, new Date());
+  if (!session) {
+    back("/entrar", { error: "Este link expirou ou já foi usado. Peça um novo abaixo." });
+  }
+  await setSessionCookie(session);
   redirect("/events");
+}
+
+// ── Password sign-in and volunteers' own page (R21) ─────────────────────────
+
+/** The same message for an unknown e-mail, a wrong password and too many tries. */
+const SIGN_IN_FAILED = "E-mail ou senha incorretos, ou muitas tentativas. Tente de novo em alguns minutos.";
+
+export async function signInWithPassword(form: FormData) {
+  const email = String(form.get("email") ?? "").trim();
+  const password = String(form.get("password") ?? "");
+  if (!z.email().safeParse(email).success || password.length === 0 || password.length > MAX_PASSWORD_LENGTH) {
+    back("/entrar", { error: SIGN_IN_FAILED });
+  }
+  const session = await repo.signInWithPassword(await getDb(), email, password, new Date());
+  if (!session) back("/entrar", { error: SIGN_IN_FAILED });
+  await setSessionCookie(session);
+  if (session.role === "leader") redirect("/events");
+  redirect(session.mustChangePassword ? "/trocar-senha" : "/minhas-escalas");
+}
+
+const newPassword = z.string().superRefine((p, ctx) => {
+  const problem = passwordProblem(p);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
+
+/** A leader types a temporary password for a volunteer, who must change it at
+ *  the next sign-in. The password is never shown again. */
+export async function setVolunteerPassword(form: FormData) {
+  await requireLeader();
+  const input = parse(
+    z.object({ volunteerId: id, password: newPassword }),
+    { volunteerId: form.get("volunteerId"), password: String(form.get("password") ?? "") },
+    "/volunteers",
+  );
+  const result = await repo.setTemporaryPassword(await getDb(), input.volunteerId, input.password);
+  if (result === "not-found") back("/volunteers", { error: "Voluntário não encontrado." });
+  if (result === "no-email") back("/volunteers", { error: "Cadastre o e-mail do voluntário antes de definir uma senha." });
+  if (result === "is-leader") back("/volunteers", { error: "Essa pessoa é líder: a senha dela é definida pelo script db:set-password." });
+  back("/volunteers", { info: "Senha provisória definida. A pessoa deverá trocá-la ao entrar." });
+}
+
+/** A volunteer chooses their own password (forced after a temporary one). */
+export async function changeOwnPassword(form: FormData) {
+  const person = await currentPerson();
+  const token = await sessionToken();
+  if (!person || person.role !== "volunteer" || !token) back("/entrar", { error: "Entre para trocar a senha." });
+  const input = parse(
+    z
+      .object({ password: newPassword, confirm: z.string() })
+      .refine((v) => v.password === v.confirm, { message: "As senhas não são iguais.", path: ["confirm"] }),
+    { password: String(form.get("password") ?? ""), confirm: String(form.get("confirm") ?? "") },
+    "/trocar-senha",
+  );
+  const result = await repo.changeVolunteerPassword(await getDb(), person.id, token, input.password);
+  if (result === "same") back("/trocar-senha", { error: "Escolha uma senha diferente da atual." });
+  redirect("/minhas-escalas");
 }
 
 export async function logout() {

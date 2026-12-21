@@ -16,7 +16,7 @@ import {
   unassign,
 } from "../../actions";
 import { Flash, type SearchParams } from "../../flash";
-import { currentLeader } from "../../session";
+import { pageLeader } from "../../session";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export default async function EventPage({
   const db = await getDb();
   const [schedule, leader, repertoire, catalogue] = await Promise.all([
     eventSchedule(db, Number(id)),
-    currentLeader(),
+    pageLeader(),
     eventRepertoire(db, Number(id)),
     listSongs(db),
   ]);

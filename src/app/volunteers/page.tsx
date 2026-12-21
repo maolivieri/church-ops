@@ -1,16 +1,16 @@
 import { getDb } from "@/db/client";
 import { listMinistries, volunteerFacts } from "@/data/repo";
 import { formatDay } from "@/domain/dates";
-import { addUnavailability, createVolunteer, removeUnavailability } from "../actions";
+import { addUnavailability, createVolunteer, removeUnavailability, setVolunteerPassword } from "../actions";
 import { Flash, type SearchParams } from "../flash";
-import { currentLeader } from "../session";
+import { pageLeader } from "../session";
 
 export const dynamic = "force-dynamic";
 
 export default async function VolunteersPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
   const db = await getDb();
-  const [ministries, volunteers, leader] = await Promise.all([listMinistries(db), volunteerFacts(db), currentLeader()]);
+  const [ministries, volunteers, leader] = await Promise.all([listMinistries(db), volunteerFacts(db), pageLeader()]);
   const canEdit = !!leader;
   const roleName = new Map(ministries.flatMap((m) => m.roles.map((r) => [r.id, `${r.name} (${m.name})`])));
 
@@ -57,6 +57,23 @@ export default async function VolunteersPage({ searchParams }: { searchParams: S
               </li>
             ))}
           </ul>
+          {canEdit && (
+            <form action={setVolunteerPassword} className="row">
+              <input type="hidden" name="volunteerId" value={v.id} />
+              <input
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                minLength={10}
+                maxLength={128}
+                placeholder={v.email ? "Senha provisória (mín. 10)" : "Cadastre um e-mail para definir senha"}
+                aria-label={`Senha provisória de ${v.name}`}
+                disabled={!v.email}
+                required
+              />
+              <button disabled={!v.email}>Definir senha provisória</button>
+            </form>
+          )}
           {canEdit && (
             <form action={addUnavailability} className="row">
               <input type="hidden" name="volunteerId" value={v.id} />

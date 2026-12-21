@@ -35,4 +35,6 @@ bridge.
 | Mix / efeito / matrix | The 14 monitor mixes (with the AUX output each leaves by), 4 effects and 4 matrixes | `SoundData.mixes`, `fx`, `mtx` |
 | Etiqueta (da mesa) | The strip of labels taped over the faders, in exact millimetres, with a printer correction (%) | `cellSize`, `tapePieces` |
 | Versão (do som) | An immutable snapshot of the whole sound area; saving or restoring makes a new one (R19) | `sound_versions`, `saveSoundVersion` |
+| Minhas escalas | A signed-in person's own upcoming services, read-only (`/minhas-escalas`, R21) | `myAssignments`, `upcomingAssignments` |
+| Senha provisória | A password a leader types for a volunteer; it must be changed at the first sign-in (R21) | `setTemporaryPassword`, `volunteers.must_change_password` |
 | Tom | The musical key a song is played in (G, F#, Bb, Am…); per repertoire line, defaulting to the song's | `event_songs.key`, `normalizeKey` |

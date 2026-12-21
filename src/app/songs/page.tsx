@@ -4,13 +4,13 @@ import { chartForEvent, MAX_CHART_LENGTH } from "@/domain/chart";
 import { createSong, deleteSong, saveSongChart } from "../actions";
 import { ChartView } from "../chart-view";
 import { Flash, type SearchParams } from "../flash";
-import { currentLeader } from "../session";
+import { pageLeader } from "../session";
 
 export const dynamic = "force-dynamic";
 
 export default async function SongsPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
-  const [songs, leader] = await Promise.all([listSongs(await getDb()), currentLeader()]);
+  const [songs, leader] = await Promise.all([listSongs(await getDb()), pageLeader()]);
   const canEdit = !!leader;
   return (
     <>

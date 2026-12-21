@@ -18,7 +18,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "db:add-leader": "tsx scripts/add-leader.ts"
+    "db:add-leader": "tsx scripts/add-leader.ts",
+    "db:set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

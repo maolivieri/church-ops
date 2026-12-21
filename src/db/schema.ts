@@ -1,4 +1,5 @@
-import { pgTable, integer, text, primaryKey, uniqueIndex, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { pgTable, integer, text, boolean, primaryKey, uniqueIndex, timestamp, jsonb } from "drizzle-orm/pg-core";
 import type { SoundData } from "../domain/sound";
 
 /** A ministry: worship, media, welcome team, kids… */
@@ -22,11 +23,20 @@ export const roles = pgTable(
   (t) => [uniqueIndex("roles_ministry_name").on(t.ministryId, t.name)],
 );
 
-export const volunteers = pgTable("volunteers", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  name: text("name").notNull(),
-  email: text("email"),
-});
+/** A person who serves. `email` is stored trimmed and lower-case, and is unique
+ *  when present (R21): it is also the sign-in. `passwordHash` is a scrypt hash
+ *  (never the password); `mustChangePassword` marks a leader-set temporary one. */
+export const volunteers = pgTable(
+  "volunteers",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    name: text("name").notNull(),
+    email: text("email"),
+    passwordHash: text("password_hash"),
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
+  },
+  (t) => [uniqueIndex("volunteers_email_unique").on(t.email).where(sql`${t.email} is not null`)],
+);
 
 /** Which roles a volunteer can serve in. */
 export const volunteerRoles = pgTable(
@@ -88,6 +98,16 @@ export const assignments = pgTable(
 export const leaders = pgTable("leaders", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   email: text("email").notNull().unique(),
+  /** scrypt hash set by `npm run db:set-password`; null = no password yet. */
+  passwordHash: text("password_hash"),
+});
+
+/** Failed password sign-ins, to limit guessing (R21). Rows older than the
+ *  window are pruned whenever a new one is recorded. */
+export const loginFailures = pgTable("login_failures", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  email: text("email").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
 });
 
 /** One-time sign-in links. Only the SHA-256 of the token is stored. */
@@ -105,9 +125,9 @@ export const loginTokens = pgTable("login_tokens", {
 /** A signed-in browser. The cookie holds the token; only its hash is stored. */
 export const sessions = pgTable("sessions", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  leaderId: integer("leader_id")
-    .notNull()
-    .references(() => leaders.id, { onDelete: "cascade" }),
+  /** Exactly one of `leaderId` / `volunteerId` is set (R21). */
+  leaderId: integer("leader_id").references(() => leaders.id, { onDelete: "cascade" }),
+  volunteerId: integer("volunteer_id").references(() => volunteers.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });

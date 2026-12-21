@@ -18,7 +18,7 @@ import {
 import { restoreSound, saveSound } from "../actions";
 import { appUrl } from "../mailer";
 import { Flash, type SearchParams } from "../flash";
-import { currentLeader } from "../session";
+import { pageLeader } from "../session";
 import { PdfLinks } from "./pdf-links";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ function SideCells({ i, part, side }: { i: number; part: "a" | "b"; side: Side }
  *  restore versions, download PDFs. */
 export default async function SoundPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
-  const leader = await currentLeader();
+  const leader = await pageLeader();
   if (!leader) redirect(`/entrar?${new URLSearchParams({ error: "Entre como líder para abrir a área de som." })}`);
   const db = await getDb();
   const [current, versions, token] = await Promise.all([getSoundVersion(db), listSoundVersions(db), shareLinkForLeader(db, leader.id)]);
