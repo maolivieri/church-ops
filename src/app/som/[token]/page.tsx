@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getSoundVersion, shareLinkValid } from "@/data/repo";
 import { defaultSound, deskInputs, outputsOfMix, sideB } from "@/domain/sound";
+import { CardSection } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PdfLinks } from "../pdf-links";
 
 export const dynamic = "force-dynamic";
@@ -25,28 +27,28 @@ export default async function PublicSoundPage({ params }: { params: Promise<{ to
   return (
     <>
       <h1>Som</h1>
-      <section className="card" aria-label="PDFs">
+      <CardSection aria-label="PDFs">
         <h2>PDFs</h2>
         <PdfLinks base={`/som/${token}/pdf`} />
-      </section>
-      <section className="card" aria-label="Faders">
+      </CardSection>
+      <CardSection aria-label="Faders">
         <h2>Faders</h2>
-        <table>
-          <thead>
-            <tr><th>Fader</th><th>Página A</th><th>Página B</th></tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Fader</TableHead><TableHead>Página A</TableHead><TableHead>Página B</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
             {data.faders.map((f, i) => (
-              <tr key={i}>
-                <td>{i + 1}</td>
-                <td>{[f.a.n, f.a.t].filter(Boolean).join(" · ")}</td>
-                <td>{f.same ? <span className="muted">= A</span> : [sideB(f).n, sideB(f).t].filter(Boolean).join(" · ")}</td>
-              </tr>
+              <TableRow key={i}>
+                <TableCell>{i + 1}</TableCell>
+                <TableCell>{[f.a.n, f.a.t].filter(Boolean).join(" · ")}</TableCell>
+                <TableCell>{f.same ? <span className="muted">= A</span> : [sideB(f).n, sideB(f).t].filter(Boolean).join(" · ")}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </section>
-      <section className="card" aria-label="Mixes">
+          </TableBody>
+        </Table>
+      </CardSection>
+      <CardSection aria-label="Mixes">
         <h2>Mixes</h2>
         <ul>
           {data.mixes.map((m, i) => (
@@ -56,8 +58,8 @@ export default async function PublicSoundPage({ params }: { params: Promise<{ to
             </li>
           ))}
         </ul>
-      </section>
-      <section className="card" aria-label="Entradas da mesa">
+      </CardSection>
+      <CardSection aria-label="Entradas da mesa">
         <h2>Entradas da mesa</h2>
         {inputs.length === 0 && <p className="muted">Nada cadastrado.</p>}
         <ul>
@@ -65,7 +67,7 @@ export default async function PublicSoundPage({ params }: { params: Promise<{ to
             <li key={i.input}>IN {i.input} ← {i.connector || "sem conector"} · {i.names.join(" / ")}</li>
           ))}
         </ul>
-      </section>
+      </CardSection>
     </>
   );
 }
