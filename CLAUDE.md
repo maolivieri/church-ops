@@ -60,8 +60,9 @@ Run e2e when you touched a page or an action.
   `src/domain/dates.ts`.
 - Schema change = edit `schema.ts`, run `db:generate`, commit the migration.
   Never edit a migration that is already on `main`.
-- Forms work without client JavaScript (server actions + redirect). Add a
-  client component only when the ticket needs interaction a form cannot give.
+- Pages and forms work server-side (server actions + redirect); client
+  JavaScript only in interactive components (menu, drawer, dialogs). See
+  ADR 0009. Build UI from the components in `src/components/ui/`.
 - Tests describe behaviour a leader or volunteer would recognise.
 - Keep PRs to one ticket. Unrelated problems you notice go in the PR
   description under "Noticed", not in the diff.
