@@ -62,3 +62,7 @@ One entry per pull request at most; keep each to a few lines.
 ## 2026-12-17 — #7 song charts
 - Learned: charts are transposed on read (`src/domain/chart.ts`, ADR 0005); the public link shows them too (R12 amended). Heredocs are refused by Bash here, use Write/Edit.
 - Watch out: `docs/architecture.md` not updated (ask-first): should mention `songs.chart` and `chart.ts`. e2e ran locally and passed.
+
+## 2026-12-21 — #32 brand
+- Learned: logo/banner use `src/app/brand.tsx` (unoptimized `next/image`, files in `public/brand/` untouched). Icons and `manifest.ts` point at `/brand/icon.png`. `og:image` is only emitted when `APP_URL` is set (needs an absolute URL). The public layout shows the logo as a plain image, no link (R12 amended).
+- Watch out: set `APP_URL` in production or WhatsApp previews have no image. lint, typecheck, test, build and e2e passed locally.

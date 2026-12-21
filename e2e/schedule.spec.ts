@@ -121,6 +121,9 @@ test("a leader shares a read-only schedule link that a visitor can open", async 
   await expect(service.getByRole("listitem").filter({ hasText: "Porta:" }).first().getByText("vaga aberta")).toBeVisible();
   await expect(visitor.getByRole("link")).toHaveCount(0);
   await expect(visitor.getByRole("button")).toHaveCount(0);
+  // The logo is the only addition: an image, no link
+  await expect(visitor.getByRole("img", { name: "Church Ops" })).toBeVisible();
+  await expect(visitor.locator('link[rel="icon"]')).toHaveAttribute("href", /\/brand\/icon\.png/);
 
   // Even a signed-in leader opening it sees no header (so no e-mail)
   await page.goto(link);
@@ -136,6 +139,18 @@ test("a leader shares a read-only schedule link that a visitor can open", async 
   expect(renewed).not.toBe(link);
   expect((await visitor.goto(link))?.status()).toBe(404);
   expect((await visitor.goto(renewed))?.status()).toBe(200);
+});
+
+test("the sign-in page shows the banner, and every page has the app icon", async ({ page }) => {
+  await page.goto("/entrar");
+  const banner = page.getByRole("img", { name: "Church Ops" }).last();
+  await expect(banner).toBeVisible();
+  expect(await banner.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", /\/brand\/icon\.png/);
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", /\/brand\/icon\.png/);
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
+  // The header logo leads home
+  await expect(page.locator("header.top").getByRole("link", { name: "Church Ops" })).toHaveAttribute("href", "/");
 });
 
 test("a made-up schedule link is a 404", async ({ page }) => {

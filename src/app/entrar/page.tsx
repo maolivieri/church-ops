@@ -1,5 +1,6 @@
 import { currentPerson } from "../session";
 import { requestLogin, signInWithPassword } from "../actions";
+import { Banner } from "../brand";
 import { Flash, type SearchParams } from "../flash";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
   const [flash, person] = await Promise.all([searchParams, currentPerson()]);
   return (
     <>
+      <div className="banner"><Banner height={96} /></div>
       <h1>Entrar</h1>
       <Flash {...flash} />
       {person ? (
