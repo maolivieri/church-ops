@@ -100,6 +100,15 @@ export type SoundData = z.infer<typeof soundSchema>;
 export type MedusaId = "E" | "D";
 export const MEDUSAS: readonly MedusaId[] = ["E", "D"];
 
+/** Connector background: tells `01E` from `01D` at a glance. The left snake has none. */
+export const MEDUSA_COLORS: Record<MedusaId, string | null> = { E: null, D: "#cfe8ff" };
+
+/** The background for a connector ("05D", "AUX1D"), or null for no colour. */
+export function connectorColor(connector: string): string | null {
+  const id = MEDUSAS.find((m) => connector.endsWith(m));
+  return id ? MEDUSA_COLORS[id] : null;
+}
+
 const emptySide = (): Side => ({ n: "", t: "", cor: "", in: "", con: "" });
 
 /** What a church starts with: nothing filled in, fixed quantities. */

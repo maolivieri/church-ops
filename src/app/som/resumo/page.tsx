@@ -1,7 +1,7 @@
 import { MEDUSAS, MIC_COLORS, inputLabel, outputsOfMix, sideB, type Side } from "@/domain/sound";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { RearPanel, SnakePanel } from "../panels";
+import { Connector, RearPanel, SnakePanel } from "../panels";
 import { PrintLink } from "../print-link";
 import { SoundTabs } from "../tabs";
 import { soundForLeader } from "../view-data";
@@ -27,7 +27,7 @@ function Cells({ side }: { side: Side }) {
       </TableCell>
       <TableCell className="py-1.5 leading-tight whitespace-nowrap">
         {side.in && <strong className="block">{inputLabel(side.in)}</strong>}
-        {side.con && <span className="muted block text-xs">{side.con}</span>}
+        {side.con && <span className="muted block text-xs"><Connector name={side.con} /></span>}
       </TableCell>
     </>
   );
@@ -42,7 +42,7 @@ export default async function SummaryPage() {
       <SoundTabs current="/som/resumo" />
       <div className="my-4 flex flex-wrap items-center gap-3">
         <PrintLink href="/som/pdf/resumo">Imprimir resumo</PrintLink>
-        <span className="muted">Uma folha A4, frente e verso.</span>
+        <span className="muted">Uma folha A4, frente e verso. Conector em azul = medusa direita.</span>
       </div>
 
       <div className="mb-6 grid items-start gap-6 min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -73,7 +73,7 @@ export default async function SummaryPage() {
               <TableHeader><TableRow><TableHead className="w-14">Mix</TableHead><TableHead>Nome</TableHead><TableHead>Sai por</TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.mixes.map((m, i) => (
-                  <TableRow key={i}><TableCell><strong>{i + 1}</strong></TableCell><TableCell>{m.nome}</TableCell><TableCell>{outputsOfMix(data, i + 1).join(", ")}</TableCell></TableRow>
+                  <TableRow key={i}><TableCell><strong>{i + 1}</strong></TableCell><TableCell>{m.nome}</TableCell><TableCell><span className="flex flex-wrap gap-1">{outputsOfMix(data, i + 1).map((con) => <Connector key={con} name={con} />)}</span></TableCell></TableRow>
                 ))}
               </TableBody>
             </Table>

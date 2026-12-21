@@ -6,6 +6,7 @@ import {
   cellSize,
   cellX,
   configFromFields,
+  connectorColor,
   defaultSound,
   formatVersionDate,
   inputLabel,
@@ -223,6 +224,18 @@ describe("drawings of the snakes and the back of the desk", () => {
     expect(JSON.stringify(rows)).not.toContain("Voz 1");
     expect(pdfText(renderSoundPdf("traseira", sample()).bytes)).toContain("(05E)");
     expect(pdfText(renderSoundPdf("traseira", sample()).bytes)).not.toContain("Viol");
+  });
+
+  it("tells the right snake from the left one by a light background", () => {
+    expect(["01E", "AUX4E", ""].map(connectorColor)).toEqual([null, null, null]);
+    expect(connectorColor("01D")).toBe("#cfe8ff");
+    expect(connectorColor("AUX1D")).toBe("#cfe8ff");
+    const blue = "0.81 0.91 1. rg";
+    const left = sample();
+    const right = sample();
+    right.faders[0].a.con = "01D";
+    expect(pdfText(renderSoundPdf("traseira", left).bytes)).not.toContain(blue);
+    expect(pdfText(renderSoundPdf("traseira", right).bytes)).toContain(blue);
   });
 
   it("puts input 1 in the chosen corner", () => {
