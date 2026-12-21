@@ -66,3 +66,7 @@ One entry per pull request at most; keep each to a few lines.
 ## 2026-12-21 — #32 brand
 - Learned: logo/banner use `src/app/brand.tsx` (unoptimized `next/image`, files in `public/brand/` untouched). Icons and `manifest.ts` point at `/brand/icon.png`. `og:image` is only emitted when `APP_URL` is set (needs an absolute URL). The public layout shows the logo as a plain image, no link (R12 amended).
 - Watch out: set `APP_URL` in production or WhatsApp previews have no image. lint, typecheck, test, build and e2e passed locally.
+
+## 2026-12-21 — #36 sidebar and UI kit
+- Learned: Tailwind v4 + shadcn-style components in `src/components/ui/` (ADR 0009). Unlayered CSS beats Tailwind utilities, so legacy element rules live in `@layer components` in `globals.css`. The only client JS is `src/app/nav.tsx`. Radix sets the page `aria-hidden` while the drawer is open: locate the menu button by `button[aria-label="Abrir menu"]`, not by role. A failed e2e test restarts the worker and loses `leaderSession`, so later tests fail on sign-in throttling — fix the first failure.
+- Watch out: `events/[id]` and `som` still use plain `<button>`/`<select>` (styled by the legacy layer) — migrate to the components when touched. `CLAUDE.md` still says "no client JavaScript" (ask-first): ADR 0009 has the wording.

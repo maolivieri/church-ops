@@ -1,8 +1,10 @@
+import { Alert } from "@/components/ui/alert";
+
 /** Message passed back by a server action through the query string. */
 export function Flash({ error, warning, info }: { error?: string; warning?: string; info?: string }) {
-  if (error) return <p role="alert" className="flash error">{error}</p>;
-  if (warning) return <p role="status" className="flash warning">{warning}</p>;
-  if (info) return <p role="status" className="flash">{info}</p>;
+  if (error) return <Alert role="alert" variant="error" className="flash error">{error}</Alert>;
+  if (warning) return <Alert role="status" variant="warning" className="flash warning">{warning}</Alert>;
+  if (info) return <Alert role="status" className="flash">{info}</Alert>;
   return null;
 }
 

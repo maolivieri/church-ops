@@ -1,6 +1,8 @@
 import { getDb } from "@/db/client";
 import { listSongs } from "@/data/repo";
 import { chartForEvent, MAX_CHART_LENGTH } from "@/domain/chart";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { createSong, deleteSong, saveSongChart } from "../actions";
 import { ChartView } from "../chart-view";
 import { Flash, type SearchParams } from "../flash";
@@ -18,9 +20,9 @@ export default async function SongsPage({ searchParams }: { searchParams: Search
       <Flash {...flash} />
       {canEdit && (
         <form action={createSong} className="row">
-          <input name="title" placeholder="Título" aria-label="Título da música" required />
-          <input name="defaultKey" placeholder="Tom (ex.: G)" aria-label="Tom padrão" size={8} />
-          <button>Cadastrar música</button>
+          <Input name="title" placeholder="Título" aria-label="Título da música" required />
+          <Input name="defaultKey" placeholder="Tom (ex.: G)" aria-label="Tom padrão" className="w-32" />
+          <Button>Cadastrar música</Button>
         </form>
       )}
       {songs.length === 0 && <p className="muted">Nenhuma música cadastrada.</p>}
@@ -33,7 +35,7 @@ export default async function SongsPage({ searchParams }: { searchParams: Search
             {canEdit && (
               <form action={deleteSong} className="inline">
                 <input type="hidden" name="songId" value={s.id} />
-                <button className="link" aria-label={`Excluir ${s.title}`}>excluir</button>
+                <Button variant="link" size="inline" aria-label={`Excluir ${s.title}`}>excluir</Button>
               </form>
             )}
             <ChartView chart={chartForEvent(s.chart, s.defaultKey, s.defaultKey)} title={s.title} />
@@ -51,7 +53,7 @@ export default async function SongsPage({ searchParams }: { searchParams: Search
                     aria-label={`Cifra de ${s.title}`}
                     placeholder={"Acordes em linha própria, acima da letra, no tom padrão da música."}
                   />
-                  <button aria-label={`Salvar cifra de ${s.title}`}>Salvar cifra</button>
+                  <Button aria-label={`Salvar cifra de ${s.title}`}>Salvar cifra</Button>
                 </form>
               </details>
             )}

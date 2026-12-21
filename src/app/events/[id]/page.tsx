@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { chartForEvent } from "@/domain/chart";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
 import { ChartView } from "../../chart-view";
 import { eventRepertoire, eventSchedule, listSongs } from "@/data/repo";
 import { coverage, ISSUE_LABEL } from "@/domain/schedule";
@@ -63,24 +65,24 @@ export default async function EventPage({
                     <input type="hidden" name="eventId" value={event.id} />
                     <input type="hidden" name="itemId" value={s.id} />
                     <input type="hidden" name="direction" value="up" />
-                    <button className="link" aria-label={`Subir ${s.title}`}>subir</button>
+                    <Button variant="link" size="inline" aria-label={`Subir ${s.title}`}>subir</Button>
                   </form>
                   <form action={moveSong} className="inline">
                     <input type="hidden" name="eventId" value={event.id} />
                     <input type="hidden" name="itemId" value={s.id} />
                     <input type="hidden" name="direction" value="down" />
-                    <button className="link" aria-label={`Descer ${s.title}`}>descer</button>
+                    <Button variant="link" size="inline" aria-label={`Descer ${s.title}`}>descer</Button>
                   </form>
                   <form action={setSongKey} className="inline">
                     <input type="hidden" name="eventId" value={event.id} />
                     <input type="hidden" name="itemId" value={s.id} />
-                    <input name="key" defaultValue={s.key ?? ""} size={4} aria-label={`Tom de ${s.title}`} />
-                    <button className="link" aria-label={`Salvar tom de ${s.title}`}>salvar tom</button>
+                    <Input name="key" defaultValue={s.key ?? ""} size={4} className="h-8 w-20" aria-label={`Tom de ${s.title}`} />
+                    <Button variant="link" size="inline" aria-label={`Salvar tom de ${s.title}`}>salvar tom</Button>
                   </form>
                   <form action={removeSongFromEvent} className="inline">
                     <input type="hidden" name="eventId" value={event.id} />
                     <input type="hidden" name="itemId" value={s.id} />
-                    <button className="link" aria-label={`Remover ${s.title} do repertório`}>remover</button>
+                    <Button variant="link" size="inline" aria-label={`Remover ${s.title} do repertório`}>remover</Button>
                   </form>
                 </>
               )}
@@ -92,13 +94,13 @@ export default async function EventPage({
           (available.length > 0 ? (
             <form action={addSongToEvent} className="row">
               <input type="hidden" name="eventId" value={event.id} />
-              <select name="songId" aria-label="Música para o repertório" required>
+              <Select name="songId" aria-label="Música para o repertório" required>
                 {available.map((s) => (
                   <option key={s.id} value={s.id}>{s.title}</option>
                 ))}
-              </select>
-              <input name="key" placeholder="Tom (padrão da música)" aria-label="Tom neste culto" size={10} />
-              <button>Adicionar ao repertório</button>
+              </Select>
+              <Input name="key" placeholder="Tom (padrão da música)" aria-label="Tom neste culto" size={10} />
+              <Button>Adicionar ao repertório</Button>
             </form>
           ) : (
             <p className="muted">Cadastre músicas em <Link href="/songs">Músicas</Link>.</p>
@@ -126,7 +128,7 @@ export default async function EventPage({
                       <form action={unassign} className="inline">
                         <input type="hidden" name="eventId" value={event.id} />
                         <input type="hidden" name="assignmentId" value={a.assignmentId} />
-                        <button className="link" aria-label={`Remover ${a.name}`}>remover</button>
+                        <Button variant="link" size="inline" aria-label={`Remover ${a.name}`}>remover</Button>
                       </form>
                     )}
                   </li>
@@ -136,15 +138,15 @@ export default async function EventPage({
                 <form action={assign} className="row">
                   <input type="hidden" name="eventId" value={event.id} />
                   <input type="hidden" name="roleId" value={role.id} />
-                  <select name="volunteerId" aria-label={`Voluntário para ${role.name}`} required>
+                  <Select name="volunteerId" aria-label={`Voluntário para ${role.name}`} required>
                     {candidates.map((c) => (
                       <option key={c.volunteer.id} value={c.volunteer.id}>
                         {c.volunteer.name} · {c.monthLoad}× no mês
                         {c.issues.map((i) => ` · ${ISSUE_LABEL[i.code]}`).join("")}
                       </option>
                     ))}
-                  </select>
-                  <button>Escalar</button>
+                  </Select>
+                  <Button>Escalar</Button>
                 </form>
               ) : (
                 <p className="muted">Ninguém disponível para esta função.</p>
@@ -156,7 +158,7 @@ export default async function EventPage({
       {canEdit && (
         <form action={deleteEvent} className="danger-zone">
           <input type="hidden" name="eventId" value={event.id} />
-          <button className="danger">Excluir evento</button>
+          <Button variant="destructive">Excluir evento</Button>
         </form>
       )}
     </>

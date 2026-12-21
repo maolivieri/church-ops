@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Banner } from "./brand";
 import { logout } from "./actions";
 import { currentPerson } from "./session";
+import { MobileBar, Sidebar, type NavItem } from "./nav";
+import { Button } from "@/components/ui/button";
 import "./globals.css";
 
 // Absolute URLs (og:image) need a base. Without APP_URL (e.g. local runs) the
@@ -33,39 +35,47 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const isPublic = (await headers()).get("x-public-page") === "1";
   const person = isPublic ? null : await currentPerson();
   const isLeader = person?.role === "leader";
+  // A signed-in volunteer gets a reduced menu (R21).
+  const items: NavItem[] = [];
+  if (person?.role !== "volunteer") {
+    items.push(
+      { href: "/events", label: "Cultos e eventos" },
+      { href: "/volunteers", label: "Voluntários" },
+      { href: "/ministries", label: "Ministérios" },
+      { href: "/songs", label: "Músicas" },
+    );
+  }
+  if (isLeader) items.push({ href: "/som", label: "Som" });
+  if (person && !(person.role === "volunteer" && person.mustChangePassword)) {
+    items.push({ href: "/minhas-escalas", label: "Minhas escalas" });
+  }
+  if (!person) items.push({ href: "/entrar", label: "Entrar" });
+
+  const footer = person ? (
+    <form action={logout} className="flex flex-col gap-2">
+      <span className="break-all text-sidebar-foreground">{person.email}</span>
+      <Button variant="outline" size="sm" className="w-full bg-transparent text-sidebar-foreground hover:bg-sidebar-active-bg hover:text-sidebar-active">
+        Sair
+      </Button>
+    </form>
+  ) : null;
+  const brand = <Link href="/" className="brand-link"><Banner transparent height={32} /></Link>;
+
   return (
     <html lang="pt-BR">
       <body>
-        {!isPublic && (
-          <header className="top">
-            <Link href="/" className="brand-link"><Banner transparent height={36} /></Link>
-            <nav>
-              {/* A signed-in volunteer gets a reduced header (R21). */}
-              {person?.role !== "volunteer" && (
-                <>
-                  <Link href="/events">Cultos e eventos</Link>
-                  <Link href="/volunteers">Voluntários</Link>
-                  <Link href="/ministries">Ministérios</Link>
-                  <Link href="/songs">Músicas</Link>
-                </>
-              )}
-              {isLeader && <Link href="/som">Som</Link>}
-              {person && !(person.role === "volunteer" && person.mustChangePassword) && <Link href="/minhas-escalas">Minhas escalas</Link>}
-              {person ? (
-                <form action={logout} className="inline">
-                  <span className="muted">{person.email}</span>
-                  <button className="link">Sair</button>
-                </form>
-              ) : (
-                <Link href="/entrar">Entrar</Link>
-              )}
-            </nav>
-          </header>
+        {isPublic ? (
+          <>
+            <div className="public-brand"><Banner transparent height={44} /></div>
+            <main className="content">{children}</main>
+          </>
+        ) : (
+          <div className="min-[900px]:flex">
+            <Sidebar items={items} brand={brand} footer={footer} />
+            <MobileBar items={items} brand={brand} footer={footer} />
+            <main className="content min-w-0 flex-1">{children}</main>
+          </div>
         )}
-        {isPublic && (
-          <div className="public-brand"><Banner transparent height={44} /></div>
-        )}
-        <main>{children}</main>
       </body>
     </html>
   );
