@@ -12,6 +12,7 @@ import {
   PAGE_MARGIN_MM,
   cellSize,
   cellX,
+  inputLabel,
   outputsOfMix,
   rearRows,
   sideB,
@@ -63,14 +64,14 @@ interface Col {
   w: number;
 }
 
-/** A simple table with wrapped text. */
+/** A simple table with wrapped text; `maxLines` cuts very long cells with "...". */
 function table(
   doc: jsPDF,
   x: number,
   y0: number,
   cols: Col[],
   rows: string[][],
-  o: { fs?: number; bold0?: boolean } = {},
+  o: { fs?: number; bold0?: boolean; maxLines?: number } = {},
 ): number {
   const fs = o.fs ?? 8;
   const lh = fs * PT * 1.2;
@@ -92,7 +93,12 @@ function table(
   doc.setFont("helvetica", "normal");
   for (const r of rows) {
     doc.setFontSize(fs);
-    const cells = r.map((v, i) => doc.splitTextToSize(fix(v), cols[i].w - 2) as string[]);
+    const cells = r.map((v, i) => {
+      const lines = doc.splitTextToSize(fix(v), cols[i].w - 2) as string[];
+      if (!o.maxLines || lines.length <= o.maxLines) return lines;
+      const kept = lines.slice(0, o.maxLines);
+      return [...kept.slice(0, -1), `${kept[kept.length - 1].slice(0, -3).trimEnd()}...`];
+    });
     const h = Math.max(...cells.map((c) => c.length)) * lh + 2;
     if (y + h > pageH) {
       doc.addPage();
@@ -345,39 +351,73 @@ function rearPdf(data: SoundData, blank: boolean) {
 
 // ── 4. Summary: one sheet, front and back ───────────────────────────────────
 
+/** Write one line at `fs` pt, smaller if needed to fit `w`; cut with "..." as a last resort. */
+function fitText(doc: jsPDF, t: string, x: number, y: number, w: number, fs: number, minFs: number) {
+  let text = fix(t);
+  let size = fs;
+  doc.setFontSize(size);
+  while (size > minFs && doc.getTextWidth(text) > w) doc.setFontSize((size -= 0.5));
+  if (doc.getTextWidth(text) > w) {
+    while (text && doc.getTextWidth(`${text}...`) > w) text = text.slice(0, -1);
+    text = `${text.trimEnd()}...`;
+  }
+  doc.text(text, x, y, { baseline: "top" });
+}
+
+/** Channels for the summary: colour bar, name over detail, input over snake connector. */
+function channelTable(doc: jsPDF, data: SoundData, x0: number, y0: number) {
+  const W = { fader: 10, name: 37, patch: 14 };
+  const rowH = 8;
+  const headH = 5;
+  const total = W.fader + 2 * (W.name + W.patch);
+  doc.setDrawColor(120).setLineWidth(0.2).setLineDashPattern([], 0);
+  let hx = x0;
+  for (const [t, w] of [["Fader", W.fader], ["Página A", W.name], ["Patch", W.patch], ["Página B", W.name], ["Patch", W.patch]] as const) {
+    doc.setFillColor(235, 235, 235).rect(hx, y0, w, headH, "FD");
+    doc.setFont("helvetica", "bold").setFontSize(7).setTextColor(0).text(t, hx + 1, y0 + 1.2, { baseline: "top" });
+    hx += w;
+  }
+  const side = (x: number, y: number, s: Side) => {
+    if (s.cor) doc.setFillColor(...rgb(MIC_COLORS[s.cor])).setDrawColor(120).rect(x + 0.6, y + 0.6, 2.2, rowH - 1.2, "FD");
+    doc.setTextColor(0);
+    if (s.n) fitText(doc.setFont("helvetica", "bold"), s.n, x + 3.8, y + (s.t ? 1 : 2.5), W.name - 4.6, 8.5, 6);
+    if (s.t) fitText(doc.setFont("helvetica", "normal").setTextColor(70), s.t, x + 3.8, y + 4.8, W.name - 4.6, 6.5, 5);
+    const px = x + W.name + 1;
+    if (s.in) fitText(doc.setFont("helvetica", "bold").setTextColor(0), inputLabel(s.in), px, y + (s.con ? 1 : 2.5), W.patch - 2, 8, 5);
+    if (s.con) fitText(doc.setFont("helvetica", "normal").setTextColor(70), s.con, px, y + (s.in ? 4.6 : 2.5), W.patch - 2, 7, 5);
+    doc.setTextColor(0);
+  };
+  data.faders.forEach((f, i) => {
+    const y = y0 + headH + i * rowH;
+    const a = x0 + W.fader;
+    const b = a + W.name + W.patch;
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(0).text(String(i + 1), x0 + W.fader / 2, y + rowH / 2, { align: "center", baseline: "middle" });
+    side(a, y, f.a);
+    if (!f.same) side(b, y, f.b);
+    else if (f.a.n) doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(110).text("= A", b + 3.8, y + 2.6, { baseline: "top" }).setTextColor(0);
+    doc.setDrawColor(120).setLineWidth(0.2).line(x0, y + rowH, x0 + total, y + rowH);
+  });
+  const bottom = y0 + headH + data.faders.length * rowH;
+  for (const x of [x0, x0 + W.fader, x0 + W.fader + W.name + W.patch, x0 + total]) doc.line(x, y0, x, bottom);
+  return x0 + total;
+}
+
 function summaryPdf(data: SoundData) {
   const doc = newDoc("portrait");
   title(doc, "Som · resumo", "Frente: canais, mixes e efeitos · Verso: medusas e traseira da mesa");
-  const cells = (s: Side) => [s.n, s.t, s.cor, s.in, s.con];
-  const y = table(
+  const x = channelTable(doc, data, 10, 23) + 4;
+  const w = 200 - x;
+  const o = { fs: 7.5, bold0: true };
+  let y = table(doc, x, 23, [{ t: "Mix", w: 9 }, { t: "Nome", w: w - 27 }, { t: "Sai por", w: 18 }], data.mixes.map((m, i) => [String(i + 1), m.nome, outputsOfMix(data, i + 1).join(", ")]), { ...o, maxLines: 2 });
+  y = table(
     doc,
-    10,
-    23,
-    [
-      { t: "Fader", w: 9 },
-      { t: "A · nome", w: 34 }, { t: "A · detalhe", w: 24 }, { t: "Cor", w: 13 }, { t: "IN", w: 10 }, { t: "Med.", w: 11 },
-      { t: "B · nome", w: 33 }, { t: "B · detalhe", w: 22 }, { t: "Cor", w: 13 }, { t: "IN", w: 10 }, { t: "Med.", w: 11 },
-    ],
-    data.faders.map((f, i) => [String(i + 1), ...cells(f.a), ...(f.same ? [f.a.n ? "= A" : "", "", "", "", ""] : cells(sideB(f)))]),
-    { fs: 6.8, bold0: true },
-  );
-  // Mixes, effects and matrixes sit side by side: keep them on one page.
-  let yy = y + 4;
-  if (yy + 78 > 287) {
-    doc.addPage();
-    yy = 14;
-  }
-  const o = { fs: 7, bold0: true };
-  table(doc, 10, yy, [{ t: "Mix", w: 10 }, { t: "Nome", w: 58 }, { t: "Sai por", w: 22 }], data.mixes.map((m, i) => [String(i + 1), m.nome, outputsOfMix(data, i + 1).join(", ")]), o);
-  const y2 = table(
-    doc,
-    105,
-    yy,
-    [{ t: "FX", w: 11 }, { t: "Tipo / zona", w: 36 }, { t: "Quem envia", w: 48 }],
+    x,
+    y + 4,
+    [{ t: "FX", w: 9 }, { t: "Tipo / zona", w: (w - 9) * 0.45 }, { t: "Quem envia", w: (w - 9) * 0.55 }],
     data.fx.map((f, i) => [`FX${i + 1}`, `${f.tipo}${f.zona ? ` (${f.zona})` : ""}`, f.quem]),
-    o,
+    { ...o, maxLines: 4 },
   );
-  table(doc, 105, y2 + 4, [{ t: "Matrix", w: 14 }, { t: "Uso", w: 81 }], data.mtx.map((m, i) => [`MTX${i + 1}`, m.uso]), o);
+  table(doc, x, y + 4, [{ t: "Matrix", w: 13 }, { t: "Uso", w: w - 13 }], data.mtx.map((m, i) => [`MTX${i + 1}`, m.uso]), { ...o, maxLines: 3 });
 
   doc.addPage();
   title(doc, "Som · medusas e traseira da mesa");

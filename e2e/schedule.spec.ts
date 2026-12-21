@@ -308,6 +308,8 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
   await expect(rear.getByRole("listitem").first()).toContainText("IN 16");
   await tabs.getByRole("link", { name: "Resumo" }).click();
   await expect(page.getByRole("region", { name: "Canais" })).toContainText("Voz 1");
+  await expect(page.getByRole("region", { name: "Canais" }).getByRole("columnheader")).toHaveText(["Fader", "Página A", "Patch", "Página B", "Patch"]);
+  await expect(page.getByRole("region", { name: "Canais" }).getByRole("row").nth(1)).toContainText("IN 101E");
   await expect(page.getByRole("link", { name: "Imprimir resumo" })).toBeVisible();
 
   // Saving the channels keeps the sizes set on the label page

@@ -8,6 +8,7 @@ import {
   configFromFields,
   defaultSound,
   formatVersionDate,
+  inputLabel,
   offInputs,
   outputsOfMix,
   rearRows,
@@ -271,6 +272,25 @@ describe("PDFs", () => {
     // A4 portrait summary
     expect(box("resumo")[0]).toBeCloseTo(595.28, 1);
     expect(box("resumo")[1]).toBeCloseTo(841.89, 1);
+  });
+
+  it("keeps the summary on one sheet, with colour, detail and patch, even with long texts", () => {
+    const d = sample();
+    d.faders = d.faders.map(() => d.faders[0]);
+    d.faders[0] = { ...d.faders[0], a: { ...d.faders[0].a, n: "N".repeat(60), t: "d".repeat(60), in: "ST1-2" } };
+    d.mixes = d.mixes.map(() => ({ nome: "m".repeat(60) }));
+    d.fx = d.fx.map(() => ({ zona: "z".repeat(40), tipo: "t".repeat(60), quem: "q".repeat(100) }));
+    d.mtx = d.mtx.map(() => ({ uso: "u".repeat(100) }));
+    const text = pdfText(renderSoundPdf("resumo", d).bytes);
+    expect(text.match(/\/Type \/Page\b/g)).toHaveLength(2);
+    expect(text).toContain("0.94 0.4 0.58 rg"); // rosa
+    expect(text).toContain("(Pessoa A)");
+    expect(text).toContain("(IN 1)");
+    expect(text).toContain("(ST1-2)");
+  });
+
+  it("names numbered desk inputs IN n and leaves the others as typed", () => {
+    expect(["5", "ST1-2", "FX1", ""].map(inputLabel)).toEqual(["IN 5", "ST1-2", "FX1", ""]);
   });
 
   it("draws the label's colour stripe only on the cell that has a microphone colour", () => {

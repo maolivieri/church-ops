@@ -390,6 +390,9 @@ export function snakeCells(data: SoundData, id: MedusaId): SnakeCell[] {
   return cells;
 }
 
+/** A desk input as people say it: "5" → "IN 5"; "ST1-2" and "FX1" stay as they are. */
+export const inputLabel = (input: string): string => (/^\d+$/.test(input) ? `IN ${input}` : input);
+
 /** Connectors in one row of a snake box. */
 export const SNAKE_COLUMNS = 6;
 
