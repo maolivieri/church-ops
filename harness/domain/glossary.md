@@ -34,6 +34,8 @@ bridge.
 | Patch | Which snake connector feeds which desk input and channel | `deskInputs`, `soundWarnings` |
 | Mix / efeito / matrix | The 14 monitor mixes (with the AUX output each leaves by), 4 effects and 4 matrixes | `SoundData.mixes`, `fx`, `mtx` |
 | Etiqueta (da mesa) | The strip of labels taped over the faders, in exact millimetres, with a printer correction (%) | `cellSize`, `tapePieces` |
+| Traseira da mesa | The back of the desk: 32 inputs in two rows of 16, each with the snake connector plugged in it, without channel names | `rearRows`, `SoundConfig.in1` |
+| Resumo (do som) | One A4 sheet, front and back, with channels, mixes, effects, snakes and the back of the desk | `src/app/som/resumo/`, PDF `resumo` |
 | Versão (do som) | An immutable snapshot of the whole sound area; saving or restoring makes a new one (R19) | `sound_versions`, `saveSoundVersion` |
 | Minhas escalas | A signed-in person's own upcoming services, read-only (`/minhas-escalas`, R21) | `myAssignments`, `upcomingAssignments` |
 | Senha provisória | A password a leader types for a volunteer; it must be changed at the first sign-in (R21) | `setTemporaryPassword`, `volunteers.must_change_password` |

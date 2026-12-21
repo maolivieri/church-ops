@@ -1,12 +1,13 @@
 const LABELS: [string, string][] = [
   ["etiqueta", "Etiqueta da mesa"],
+  ["medusas", "Medusas"],
+  ["traseira", "Traseira da mesa"],
+  ["resumo", "Resumo"],
+  ["modelo-etiqueta-ab", "Em branco: etiqueta dividida A/B"],
+  ["modelo-etiqueta", "Em branco: etiqueta inteira"],
+  ["modelo-medusas", "Em branco: medusas"],
+  ["modelo-traseira", "Em branco: traseira da mesa"],
   ["calibracao", "Calibração da etiqueta"],
-  ["geral", "Folha geral"],
-  ["patches", "Patches"],
-  ["modelo-etiqueta", "Modelo: etiqueta inteira"],
-  ["modelo-etiqueta-ab", "Modelo: etiqueta dividida A/B"],
-  ["modelo-geral", "Modelo: folha geral"],
-  ["modelo-patches", "Modelo: patches"],
 ];
 
 /** Download links for the PDFs. `base` is `/som/pdf` for leaders and

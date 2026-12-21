@@ -12,7 +12,7 @@ import { MAX_CHART_LENGTH } from "@/domain/chart";
 import { inUseMessage, normalizeKey } from "@/domain/repertoire";
 import { normalizeEmail } from "@/domain/access";
 import { MAX_PASSWORD_LENGTH, passwordProblem } from "@/domain/password";
-import { soundFromFields, soundWarnings } from "@/domain/sound";
+import { configFromFields, defaultSound, soundFromFields, soundWarnings } from "@/domain/sound";
 import { appUrl, sendLoginLink } from "./mailer";
 import { currentPerson, requireLeader, SESSION_COOKIE, sessionToken } from "./session";
 
@@ -254,17 +254,33 @@ export async function setSongKey(form: FormData) {
 
 // ── Sound area (R18, R19) ───────────────────────────────────────────────────
 
-/** One Save = one new version, with the label settings included. Warnings are
- *  shown after saving and never block it (R18). */
+/** One Save = one new version; the print settings stay as they are. Warnings
+ *  are shown after saving and never block it (R18). */
 export async function saveSound(form: FormData) {
   const leader = await requireLeader();
   const note = parse(z.string().trim().max(200, "A nota é longa demais (máximo de 200 caracteres)."), String(form.get("note") ?? ""), "/som");
-  const r = soundFromFields((n) => String(form.get(n) ?? ""));
+  const db = await getDb();
+  const cfg = ((await repo.getSoundVersion(db))?.data ?? defaultSound()).cfg;
+  const r = soundFromFields((n) => String(form.get(n) ?? ""), cfg);
   if (!r.ok) back("/som", { error: r.errors.join(" ") });
-  await repo.saveSoundVersion(await getDb(), { data: r.data, savedBy: leader.email, note, now: new Date() });
+  await repo.saveSoundVersion(db, { data: r.data, savedBy: leader.email, note, now: new Date() });
   revalidatePath("/som");
   const warnings = soundWarnings(r.data);
   back("/som", warnings.length ? { warning: `Versão salva, com ${warnings.length} aviso(s) no patch — veja a lista abaixo.` } : { info: "Versão salva." });
+}
+
+/** The print views save only their settings (label sizes, where input 1 sits),
+ *  on top of the current channels, as a new version (R19). */
+export async function saveSoundConfig(form: FormData) {
+  const leader = await requireLeader();
+  const path = `/som/${parse(z.enum(["mesa", "traseira"]), form.get("view"), "/som")}`;
+  const db = await getDb();
+  const data = (await repo.getSoundVersion(db))?.data ?? defaultSound();
+  const r = configFromFields((n) => (form.has(n) ? String(form.get(n)) : null), data.cfg);
+  if (!r.ok) back(path, { error: r.errors.join(" ") });
+  await repo.saveSoundVersion(db, { data: { ...data, cfg: r.cfg }, savedBy: leader.email, note: "Medidas de impressão", now: new Date() });
+  revalidatePath("/som", "layout");
+  back(path, { info: "Medidas salvas em uma nova versão." });
 }
 
 /** Restoring copies an old version into a new one; nothing is deleted (R19). */

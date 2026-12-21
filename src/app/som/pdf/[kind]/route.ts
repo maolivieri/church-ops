@@ -10,5 +10,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
     return Response.redirect(new URL("/entrar", request.url), 303);
   }
   const { kind } = await params;
-  return soundPdfResponse(kind, new URL(request.url).searchParams.get("v"), true);
+  return soundPdfResponse(kind, new URL(request.url).searchParams, true);
 }

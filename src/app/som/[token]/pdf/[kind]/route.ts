@@ -9,5 +9,5 @@ export const dynamic = "force-dynamic";
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string; kind: string }> }) {
   const { token, kind } = await params;
   if (!(await shareLinkValid(await getDb(), token))) return new Response("Not found", { status: 404 });
-  return soundPdfResponse(kind, null, false);
+  return soundPdfResponse(kind, new URLSearchParams(), false);
 }

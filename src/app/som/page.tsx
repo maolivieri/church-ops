@@ -24,6 +24,8 @@ import { appUrl } from "../mailer";
 import { Flash, type SearchParams } from "../flash";
 import { pageLeader } from "../session";
 import { PdfLinks } from "./pdf-links";
+import { SoundTabs } from "./tabs";
+import { UnsavedWarning } from "./unsaved-warning";
 
 export const dynamic = "force-dynamic";
 
@@ -50,8 +52,9 @@ function SideCells({ i, part, side }: { i: number; part: "a" | "b"; side: Side }
   );
 }
 
-/** Sound area for leaders (R11, R18–R20): edit, save as a new version, list and
- *  restore versions, download PDFs. */
+/** Sound area for leaders (R11, R18–R20): type the channels and
+ *  patches, save as a new version, list and restore versions. Printing is on
+ *  the other tabs. */
 export default async function SoundPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
   const leader = await pageLeader();
@@ -65,6 +68,7 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
   return (
     <>
       <h1>Som</h1>
+      <SoundTabs current="/som" />
       <Flash {...flash} />
 
       <CardSection aria-label="Link de leitura">
@@ -78,11 +82,6 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
         )}
       </CardSection>
 
-      <CardSection aria-label="PDFs">
-        <h2>PDFs da versão atual</h2>
-        <PdfLinks base="/som/pdf" />
-      </CardSection>
-
       {warnings.length > 0 && (
         <CardSection aria-label="Avisos do patch">
           <h2>Avisos do patch</h2>
@@ -92,19 +91,7 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
       )}
 
       <form action={saveSound} className="wide-editor">
-        <CardSection aria-label="Etiqueta da mesa">
-          <h2>Etiqueta da mesa</h2>
-          <div className="row">
-            <label>Distância entre faders (mm) <Input name="cfg.w" type="number" step="0.1" defaultValue={data.cfg.w} size={5} /></label>
-            <label>Altura (mm) <Input name="cfg.h" type="number" step="0.5" defaultValue={data.cfg.h} size={5} /></label>
-            <label>Fonte linha 1 (pt) <Input name="cfg.f1" type="number" step="0.5" defaultValue={data.cfg.f1} size={4} /></label>
-            <label>Fonte linha 2 (pt) <Input name="cfg.f2" type="number" step="0.5" defaultValue={data.cfg.f2} size={4} /></label>
-            <label>Correção da impressora (%) <Input name="cfg.k" type="number" step="0.1" defaultValue={data.cfg.k} size={5} /></label>
-            <label>Vão entre os faders 16 e 17 (mm) <Input name="cfg.gap" type="number" step="0.5" defaultValue={data.cfg.gap} size={5} /></label>
-          </div>
-          <p className="muted">Imprima em “Tamanho real / 100%”. Marque “A = B” quando o canal é igual nas duas páginas (célula inteira).</p>
-        </CardSection>
-
+        <UnsavedWarning />
         <CardSection aria-label="Faders">
           <h2>Faders</h2>
           <Table>
@@ -129,7 +116,7 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
               ))}
             </TableBody>
           </Table>
-          <p className="muted">Com “A = B” marcado, a página B copia a A ao salvar. Entrada: 1–32, ST1-2, FX1… Conector: 05E, 12D…</p>
+          <p className="muted">Marque “A = B” quando o canal é igual nas duas páginas: a B copia a A ao salvar. Entrada: 1–32, ST1-2, FX1… Conector: 05E, 12D…</p>
         </CardSection>
 
         <CardSection aria-label="Medusas">

@@ -14,5 +14,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-// `/som` itself (the leader's editor) is not matched: it keeps its header.
-export const config = { matcher: ["/escala/:path*", "/som/:path+"] };
+// `/som` and its print views are the leader's: not matched, they keep the header.
+export const config = { matcher: ["/escala/:path*", "/som/((?!(?:mesa|medusas|traseira|resumo)$).+)"] };
