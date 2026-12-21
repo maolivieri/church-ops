@@ -1,43 +1,99 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Tokens derived from the logo: navy, teal and orange. Every text/background
+   pair below is at least WCAG AA (4.5:1). */
 :root {
-  --fg: #1e293b; --muted: #64748b; --line: #e2e8f0; --bg: #f8fafc;
-  --accent: #2563eb; --ok: #15803d; --warn: #b45309; --err: #b91c1c;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: var(--fg); background: var(--bg);
+  --background: #f6f8fa;
+  --foreground: #1e293b;
+  --card: #ffffff;
+  --muted-foreground: #475569;
+  --border: #d9e0e7;
+  --input: #94a3b8;
+  --primary: #17695b;
+  --primary-foreground: #ffffff;
+  --secondary: #e6eef2;
+  --secondary-foreground: #0f2f55;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --success: #15803d;
+  --warning: #92400e;
+  --warning-bg: #fef3c7;
+  --error-bg: #fee2e2;
+  --ring: #e88b2a;
+  --sidebar: #0f2f55;
+  --sidebar-foreground: #e6eef2;
+  --sidebar-active: #ffffff;
+  --sidebar-active-bg: #1d4a7a;
 }
-body { margin: 0; }
-.top { display: flex; gap: 24px; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--line); }
-.top nav { display: flex; gap: 16px; }
-main { max-width: 880px; margin: 0 auto; padding: 24px; }
-a { color: var(--accent); }
-h1 { margin-top: 0; }
-table { width: 100%; border-collapse: collapse; background: #fff; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
-button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
-button.link { background: none; border: none; color: var(--accent); padding: 0 6px; }
-button.danger { background: var(--err); border-color: var(--err); }
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
-.inline { display: inline; }
-.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
-.slot { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; margin: 8px 0; }
-.slot h3 { margin: 6px 0; font-size: 1rem; }
-.check { display: inline-flex; gap: 4px; margin-right: 16px; }
-fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
-.muted { color: var(--muted); }
-.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .85rem; color: #fff; }
-.badge.full { background: var(--ok); } .badge.partial { background: var(--warn); } .badge.empty { background: var(--err); }
-.tag { margin-left: 8px; font-size: .8rem; padding: 1px 6px; border-radius: 4px; }
-.tag.warning { background: #fef3c7; color: var(--warn); }
-.flash { padding: 8px 12px; border-radius: 6px; }
-.flash.error { background: #fee2e2; color: var(--err); }
-.flash.warning { background: #fef3c7; color: var(--warn); }
-.danger-zone { margin-top: 32px; }
-.chart pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }
-.chart textarea, textarea.chart-input { font-family: ui-monospace, Menlo, Consolas, monospace; width: 100%; box-sizing: border-box; }
-/* Sound area: the editor is wider than the other pages */
-main:has(.wide-editor) { max-width: 1400px; }
-.pdf-links { columns: 2; }
-.brand { display: block; max-width: 100%; height: auto; }
-.brand-link { display: inline-flex; }
-.public-brand { max-width: 880px; margin: 0 auto; padding: 16px 24px 0; }
-.banner { margin-bottom: 8px; }
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-error-bg: var(--error-bg);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-bg: var(--sidebar-active-bg);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  a { color: var(--primary); }
+  h1 { margin-top: 0; font-size: 1.5rem; font-weight: 700; margin-bottom: 1rem; }
+  h2 { font-size: 1.25rem; font-weight: 600; }
+  ul { list-style: disc; padding-left: 1.5rem; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+
+/* Classes still used by markup that has not needed a component (unlayered
+   rules would beat Tailwind utilities, so they live in a layer). */
+@layer components {
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .inline { display: inline; }
+  .slot { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 16px; margin: 8px 0; }
+  .slot h3 { margin: 6px 0; font-size: 1rem; }
+  .check { display: inline-flex; gap: 4px; margin-right: 16px; }
+  fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 4px 12px 8px; }
+  .muted { color: var(--muted-foreground); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .85rem; color: #fff; }
+  .badge.full { background: var(--success); } .badge.partial { background: var(--warning); } .badge.empty { background: var(--destructive); }
+  .tag { margin-left: 8px; font-size: .8rem; padding: 1px 6px; border-radius: 4px; }
+  .tag.warning { background: var(--warning-bg); color: var(--warning); }
+  .danger-zone { margin-top: 32px; }
+  .chart pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }
+  .chart textarea, textarea.chart-input { font-family: ui-monospace, Menlo, Consolas, monospace; width: 100%; box-sizing: border-box; border: 1px solid var(--input); border-radius: 6px; padding: 6px 10px; }
+  .content { width: 100%; max-width: 880px; margin: 0 auto; padding: 24px; }
+  /* Sound area: the editor is wider than the other pages */
+  .content:has(.wide-editor) { max-width: 1400px; }
+  .public-brand { max-width: 880px; margin: 0 auto; padding: 16px 24px 0; }
+  .pdf-links { columns: 2; }
+  .brand { display: block; max-width: 100%; height: auto; }
+  .brand-link { display: inline-flex; }
+  .banner { margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  /* Controls that are not on the Input/Select/Button components yet */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font: inherit; padding: 6px 10px; border: 1px solid var(--input); border-radius: 6px; background: #fff; }
+  /* Plain <button> keeps the primary look; the Button component overrides it */
+  button:not([data-slot]) { font: inherit; padding: 6px 12px; border: 1px solid var(--primary); border-radius: 6px; background: var(--primary); color: var(--primary-foreground); cursor: pointer; }
+  button:not([data-slot]):disabled { opacity: .5; cursor: not-allowed; }
+  button.link:not([data-slot]) { background: none; border: none; color: var(--primary); padding: 0 6px; text-decoration: underline; }
+  button.danger:not([data-slot]) { background: var(--destructive); border-color: var(--destructive); }
+}

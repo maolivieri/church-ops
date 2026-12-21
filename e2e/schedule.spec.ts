@@ -150,7 +150,7 @@ test("the sign-in page shows the banner, and every page has the app icon", async
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", /\/brand\/icon\.png/);
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
   // The header logo leads home
-  await expect(page.locator("header.top").getByRole("link", { name: "Church Ops" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Church Ops" })).toHaveAttribute("href", "/");
 });
 
 test("a made-up schedule link is a 404", async ({ page }) => {
@@ -395,4 +395,70 @@ test("a leader gives a volunteer a temporary password; she changes it, sees only
   await ana.getByLabel("Senha", { exact: true }).fill("senha-da-ana-2099");
   await ana.getByRole("button", { name: "Entrar com senha" }).click();
   await expect(ana).toHaveURL(/\/minhas-escalas/);
+});
+
+test("the side menu shows each person only their areas and marks the current page", async ({ browser, baseURL, page }) => {
+  // A visitor: the read-only areas and "Entrar", no Som or Minhas escalas
+  await page.goto("/events");
+  const visitorMenu = page.getByRole("navigation", { name: "Menu principal" });
+  await expect(visitorMenu.getByRole("link")).toHaveText(["Cultos e eventos", "Voluntários", "Ministérios", "Músicas", "Entrar"]);
+
+  // A leader (desktop): every area, the current one marked
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const leader = await context.newPage();
+  if (!leaderSession) await signIn(leader);
+  await leader.goto("/songs");
+  const menu = leader.getByRole("navigation", { name: "Menu principal" });
+  await expect(menu.getByRole("link")).toHaveText(["Cultos e eventos", "Voluntários", "Ministérios", "Músicas", "Som", "Minhas escalas"]);
+  await expect(menu.locator('[aria-current="page"]')).toHaveText("Músicas");
+  await expect(leader.getByRole("button", { name: "Sair" })).toBeVisible();
+  await expect(leader.getByRole("button", { name: "Abrir menu" })).toBeHidden();
+});
+
+test("on a phone the menu opens as a drawer that closes on a choice and on Escape", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 800 },
+    ...(leaderSession ? { storageState: leaderSession } : {}),
+  });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
+  await page.goto("/events");
+
+  // A plain locator: while the drawer is open the page behind it is aria-hidden
+  const toggle = page.locator('button[aria-label="Abrir menu"]');
+  await expect(page.getByRole("navigation", { name: "Menu principal" })).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("link", { name: "Músicas" }).click();
+  await expect(page).toHaveURL(/\/songs/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Escape closes it and the focus goes back to the button
+  await toggle.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the public schedule link has no menu", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, ...(leaderSession ? { storageState: leaderSession } : {}) });
+  const page = await context.newPage();
+  if (!leaderSession) await signIn(page);
+  await page.goto("/events");
+  const field = page.getByLabel("Link da escala");
+  const before = (await field.count()) ? await field.inputValue() : null;
+  await page.getByRole("button", { name: /Gerar (novo )?link/ }).click();
+  await expect(field).toBeVisible();
+  await expect.poll(() => field.inputValue()).not.toBe(before);
+  const link = await field.inputValue();
+
+  const visitor = await (await browser.newContext({ baseURL })).newPage();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("navigation")).toHaveCount(0);
+  await expect(visitor.getByRole("button", { name: "Abrir menu" })).toHaveCount(0);
 });

@@ -1,6 +1,9 @@
 import { getDb } from "@/db/client";
 import { listMinistries, volunteerFacts } from "@/data/repo";
 import { formatDay } from "@/domain/dates";
+import { Button } from "@/components/ui/button";
+import { Card, CardSection } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { addUnavailability, createVolunteer, removeUnavailability, setVolunteerPassword } from "../actions";
 import { Flash, type SearchParams } from "../flash";
 import { pageLeader } from "../session";
@@ -19,27 +22,29 @@ export default async function VolunteersPage({ searchParams }: { searchParams: S
       <h1>Voluntários</h1>
       <Flash {...flash} />
       {canEdit && (
-        <form action={createVolunteer} className="card">
-          <div className="row">
-            <input name="name" placeholder="Nome" aria-label="Nome" required />
-            <input name="email" type="email" placeholder="E-mail (opcional)" aria-label="E-mail" />
-          </div>
-          <fieldset>
-            <legend>Funções que exerce</legend>
-            {ministries.flatMap((m) =>
-              m.roles.map((r) => (
-                <label key={r.id} className="check">
-                  <input type="checkbox" name="roleIds" value={r.id} /> {r.name} <span className="muted">({m.name})</span>
-                </label>
-              )),
-            )}
-          </fieldset>
-          <button>Adicionar voluntário</button>
-        </form>
+        <Card>
+          <form action={createVolunteer}>
+            <div className="row">
+              <Input name="name" placeholder="Nome" aria-label="Nome" required />
+              <Input name="email" type="email" placeholder="E-mail (opcional)" aria-label="E-mail" />
+            </div>
+            <fieldset>
+              <legend>Funções que exerce</legend>
+              {ministries.flatMap((m) =>
+                m.roles.map((r) => (
+                  <label key={r.id} className="check">
+                    <input type="checkbox" name="roleIds" value={r.id} /> {r.name} <span className="muted">({m.name})</span>
+                  </label>
+                )),
+              )}
+            </fieldset>
+            <Button>Adicionar voluntário</Button>
+          </form>
+        </Card>
       )}
 
       {volunteers.map((v) => (
-        <section key={v.id} className="card" aria-label={v.name}>
+        <CardSection key={v.id} aria-label={v.name}>
           <h2>{v.name}</h2>
           <p className="muted">
             {v.roleIds.map((id) => roleName.get(id)).join(" · ") || "Nenhuma função"}
@@ -51,7 +56,7 @@ export default async function VolunteersPage({ searchParams }: { searchParams: S
                 {canEdit && (
                   <form action={removeUnavailability} className="inline">
                     <input type="hidden" name="id" value={u.id} />
-                    <button className="link">remover</button>
+                    <Button variant="link" size="inline">remover</Button>
                   </form>
                 )}
               </li>
@@ -60,7 +65,7 @@ export default async function VolunteersPage({ searchParams }: { searchParams: S
           {canEdit && (
             <form action={setVolunteerPassword} className="row">
               <input type="hidden" name="volunteerId" value={v.id} />
-              <input
+              <Input
                 name="password"
                 type="password"
                 autoComplete="new-password"
@@ -71,18 +76,18 @@ export default async function VolunteersPage({ searchParams }: { searchParams: S
                 disabled={!v.email}
                 required
               />
-              <button disabled={!v.email}>Definir senha provisória</button>
+              <Button disabled={!v.email}>Definir senha provisória</Button>
             </form>
           )}
           {canEdit && (
             <form action={addUnavailability} className="row">
               <input type="hidden" name="volunteerId" value={v.id} />
-              <input name="date" type="date" aria-label={`Data indisponível de ${v.name}`} required />
-              <input name="note" placeholder="Motivo (opcional)" aria-label="Motivo" />
-              <button>Marcar indisponível</button>
+              <Input name="date" type="date" aria-label={`Data indisponível de ${v.name}`} required />
+              <Input name="note" placeholder="Motivo (opcional)" aria-label="Motivo" />
+              <Button>Marcar indisponível</Button>
             </form>
           )}
-        </section>
+        </CardSection>
       ))}
     </>
   );
