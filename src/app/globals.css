@@ -37,3 +37,7 @@ fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
 /* Sound area: the editor is wider than the other pages */
 main:has(.wide-editor) { max-width: 1400px; }
 .pdf-links { columns: 2; }
+.brand { display: block; max-width: 100%; height: auto; }
+.brand-link { display: inline-flex; }
+.public-brand { max-width: 880px; margin: 0 auto; padding: 16px 24px 0; }
+.banner { margin-bottom: 8px; }
