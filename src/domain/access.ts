@@ -18,9 +18,17 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** R11: only a signed-in leader may change schedules and registrations. */
-export function canEdit(leader: Leader | null | undefined): leader is Leader {
-  return !!leader;
+/** A signed-in person: a leader, or a volunteer who only reads their own
+ *  schedule (R21). */
+export type Person =
+  | { role: "leader"; id: number; email: string }
+  | { role: "volunteer"; id: number; email: string; name: string; mustChangePassword: boolean };
+
+/** R11: only a signed-in leader may change schedules and registrations. A
+ *  volunteer signed in with a password never can (R21). */
+export function canEdit(person: Leader | Person | null | undefined): person is Leader {
+  if (!person) return false;
+  return !("role" in person) || person.role === "leader";
 }
 
 export type LinkState = "ok" | "expired" | "used";

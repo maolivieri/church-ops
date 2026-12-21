@@ -55,6 +55,10 @@ One entry per pull request at most; keep each to a few lines.
 - Learned: `/som` (leader editor + PDFs, `?v=` for old versions) and `/som/[token]` (visitor, reuses the R12 link; `src/proxy.ts` matches `/som/:path+` but not `/som`). PDF sizes are decided in `src/domain/sound.ts`; `src/app/som/pdf.ts` only draws. jsPDF output is uncompressed, so tests read the PDF text. The sign-in throttle (3 links) leaves no room for a new e2e file: add tests to `e2e/schedule.spec.ts` and reuse `leaderSession`.
 - Watch out: rotating the share link redirects; read the field with `expect.poll(...).not.toBe(before)`. `docs/architecture.md` not updated (ask-first): should mention `sound_versions`, `src/domain/sound.ts`, `src/app/som/`. Not done: a fictitious seed for the sound area (the area starts empty).
 
+## 2026-12-21 — #35 password sign-in and volunteer role
+- Learned: sessions point at a leader or a volunteer (ADR 0008, R21). `requireLeader` redirects volunteers; read pages use `pageLeader()` instead of `currentLeader()` so a volunteer is sent to `/minhas-escalas`. The sign-in page now has two forms: e2e must use the label "Endereço para receber o link" for the leader link. `db:set-password` needs a TTY, so e2e leaders still sign in by link; the 3-link throttle still applies, so new e2e tests go in `e2e/schedule.spec.ts` and reuse `leaderSession`.
+- Watch out: migration 0006 clears the e-mail of duplicate volunteers (keeps the lowest id) — check production for duplicates before running it. `docs/architecture.md` not updated (ask-first): still says "no login yet".
+
 ## 2026-12-17 — #7 song charts
 - Learned: charts are transposed on read (`src/domain/chart.ts`, ADR 0005); the public link shows them too (R12 amended). Heredocs are refused by Bash here, use Write/Edit.
 - Watch out: `docs/architecture.md` not updated (ask-first): should mention `songs.chart` and `chart.ts`. e2e ran locally and passed.

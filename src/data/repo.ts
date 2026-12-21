@@ -3,13 +3,14 @@
  * tests run against an in-memory Postgres (PGlite).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gt, gte, isNull, like } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNull, like, lt, ne } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   assignments,
   eventSongs,
   events,
   leaders,
+  loginFailures,
   loginTokens,
   ministries,
   roles,
@@ -29,7 +30,16 @@ import {
   normalizeEmail,
   SESSION_DAYS,
   type Leader,
+  type Person,
 } from "../domain/access";
+import {
+  LOGIN_FAILURE_WINDOW_MINUTES,
+  mayTryPassword,
+  upcomingAssignments,
+  type MyAssignment,
+  type Role,
+} from "../domain/password";
+import { hashPassword, verifyPassword } from "./passwords";
 import { checkAssignment, hasError, rankCandidates, type Candidate, type Issue, type VolunteerFacts } from "../domain/schedule";
 import { monthOf } from "../domain/dates";
 import { buildPublicSchedule } from "../domain/public-schedule";
@@ -58,9 +68,12 @@ export async function listMinistries(db: Db) {
 
 // ── Volunteers ──────────────────────────────────────────────────────────────
 
+/** The e-mail is stored normalised; a second volunteer with the same one hits
+ *  the unique index (R21) — callers check `isUniqueViolation`. */
 export async function createVolunteer(db: Db, input: { name: string; email?: string | null; roleIds: number[] }) {
+  const email = input.email ? normalizeEmail(input.email) : null;
   return db.transaction(async (tx) => {
-    const [v] = await tx.insert(volunteers).values({ name: input.name, email: input.email ?? null }).returning();
+    const [v] = await tx.insert(volunteers).values({ name: input.name, email: email || null }).returning();
     if (input.roleIds.length) {
       await tx.insert(volunteerRoles).values(input.roleIds.map((roleId) => ({ volunteerId: v.id, roleId })));
     }
@@ -259,13 +272,10 @@ export async function consumeLoginToken(db: Db, token: string, now: Date): Promi
     .where(and(eq(loginTokens.tokenHash, hash(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, now)))
     .returning();
   if (!spent) return null;
-  const sessionToken = newToken();
-  const expiresAt = addDays(now, SESSION_DAYS);
-  await db.insert(sessions).values({ leaderId: spent.leaderId, tokenHash: hash(sessionToken), expiresAt });
-  return { sessionToken, expiresAt };
+  return openSession(db, { leaderId: spent.leaderId }, now);
 }
 
-/** The leader behind a session cookie, or null. */
+/** The leader behind a session cookie, or null (also null for a volunteer). */
 export async function leaderForSession(db: Db, sessionToken: string, now: Date): Promise<Leader | null> {
   const [row] = await db
     .select({ id: leaders.id, email: leaders.email })
@@ -273,6 +283,136 @@ export async function leaderForSession(db: Db, sessionToken: string, now: Date):
     .innerJoin(leaders, eq(leaders.id, sessions.leaderId))
     .where(and(eq(sessions.tokenHash, hash(sessionToken)), gt(sessions.expiresAt, now)));
   return row ?? null;
+}
+
+/** Whoever is behind a session cookie — a leader or a volunteer — or null. */
+export async function personForSession(db: Db, sessionToken: string, now: Date): Promise<Person | null> {
+  const leader = await leaderForSession(db, sessionToken, now);
+  if (leader) return { role: "leader", ...leader };
+  const [v] = await db
+    .select({ id: volunteers.id, email: volunteers.email, name: volunteers.name, mustChangePassword: volunteers.mustChangePassword })
+    .from(sessions)
+    .innerJoin(volunteers, eq(volunteers.id, sessions.volunteerId))
+    .where(and(eq(sessions.tokenHash, hash(sessionToken)), gt(sessions.expiresAt, now)));
+  if (!v || !v.email) return null;
+  return { role: "volunteer", id: v.id, email: v.email, name: v.name, mustChangePassword: v.mustChangePassword };
+}
+
+// ── Password sign-in (R21) ──────────────────────────────────────────────────
+
+async function openSession(db: Db, who: { leaderId: number } | { volunteerId: number }, now: Date) {
+  const sessionToken = newToken();
+  const expiresAt = addDays(now, SESSION_DAYS);
+  await db.insert(sessions).values({ ...who, tokenHash: hash(sessionToken), expiresAt });
+  return { sessionToken, expiresAt };
+}
+
+async function endSessionsOf(db: Db, who: { leaderId: number } | { volunteerId: number }, except?: string) {
+  const mine = "leaderId" in who ? eq(sessions.leaderId, who.leaderId) : eq(sessions.volunteerId, who.volunteerId);
+  await db.delete(sessions).where(except ? and(mine, ne(sessions.tokenHash, hash(except))) : mine);
+}
+
+/**
+ * Sign in with e-mail and password. Null for an unknown e-mail, a wrong
+ * password and a blocked e-mail alike — the caller shows one message. A leader's
+ * e-mail wins over a volunteer's, so one person is one identity.
+ */
+export async function signInWithPassword(
+  db: Db,
+  rawEmail: string,
+  password: string,
+  now: Date,
+): Promise<{ sessionToken: string; expiresAt: Date; role: Role; mustChangePassword: boolean } | null> {
+  const email = normalizeEmail(rawEmail);
+  const since = addMinutes(now, -LOGIN_FAILURE_WINDOW_MINUTES);
+  const [{ failures }] = await db
+    .select({ failures: count() })
+    .from(loginFailures)
+    .where(and(eq(loginFailures.email, email), gt(loginFailures.at, since)));
+  const blocked = !mayTryPassword(failures);
+
+  const [leader] = await db.select().from(leaders).where(eq(leaders.email, email));
+  const [volunteer] = leader ? [] : await db.select().from(volunteers).where(eq(volunteers.email, email));
+  const ok = await verifyPassword(password, (leader ?? volunteer)?.passwordHash);
+
+  if (blocked || !ok) {
+    if (!blocked) {
+      await db.delete(loginFailures).where(lt(loginFailures.at, since));
+      await db.insert(loginFailures).values({ email, at: now });
+    }
+    return null;
+  }
+  if (leader) return { ...(await openSession(db, { leaderId: leader.id }, now)), role: "leader", mustChangePassword: false };
+  return {
+    ...(await openSession(db, { volunteerId: volunteer.id }, now)),
+    role: "volunteer",
+    mustChangePassword: volunteer.mustChangePassword,
+  };
+}
+
+/** Set a leader's password (the `db:set-password` script). Ends their sessions.
+ *  False when the e-mail is not a leader's. */
+export async function setLeaderPassword(db: Db, rawEmail: string, password: string): Promise<boolean> {
+  const [leader] = await db.select().from(leaders).where(eq(leaders.email, normalizeEmail(rawEmail)));
+  if (!leader) return false;
+  await db.update(leaders).set({ passwordHash: await hashPassword(password) }).where(eq(leaders.id, leader.id));
+  await endSessionsOf(db, { leaderId: leader.id });
+  return true;
+}
+
+export type TemporaryPasswordResult = "ok" | "not-found" | "no-email" | "is-leader";
+
+/** A leader types a temporary password for a volunteer: it must be changed at
+ *  the next sign-in, and the volunteer's sessions end. */
+export async function setTemporaryPassword(db: Db, volunteerId: number, password: string): Promise<TemporaryPasswordResult> {
+  const [v] = await db.select().from(volunteers).where(eq(volunteers.id, volunteerId));
+  if (!v) return "not-found";
+  if (!v.email) return "no-email";
+  const [leader] = await db.select({ id: leaders.id }).from(leaders).where(eq(leaders.email, v.email));
+  if (leader) return "is-leader";
+  await db
+    .update(volunteers)
+    .set({ passwordHash: await hashPassword(password), mustChangePassword: true })
+    .where(eq(volunteers.id, volunteerId));
+  await endSessionsOf(db, { volunteerId });
+  return "ok";
+}
+
+/** A volunteer picks a new password. It must differ from the current one; the
+ *  must-change mark goes away and the other sessions end (this one stays). */
+export async function changeVolunteerPassword(
+  db: Db,
+  volunteerId: number,
+  sessionToken: string,
+  password: string,
+): Promise<"ok" | "same"> {
+  const [v] = await db.select().from(volunteers).where(eq(volunteers.id, volunteerId));
+  if (!v) throw new Error(`volunteer ${volunteerId} not found`);
+  if (await verifyPassword(password, v.passwordHash)) return "same";
+  await db
+    .update(volunteers)
+    .set({ passwordHash: await hashPassword(password), mustChangePassword: false })
+    .where(eq(volunteers.id, volunteerId));
+  await endSessionsOf(db, { volunteerId }, sessionToken);
+  return "ok";
+}
+
+/** The volunteer card that shares a (leader's) e-mail, if any. */
+export async function volunteerIdByEmail(db: Db, rawEmail: string): Promise<number | null> {
+  const [v] = await db.select({ id: volunteers.id }).from(volunteers).where(eq(volunteers.email, normalizeEmail(rawEmail)));
+  return v?.id ?? null;
+}
+
+/** A volunteer's own services from `today` on — nothing of anyone else's. */
+export async function myAssignments(db: Db, volunteerId: number, today: string): Promise<MyAssignment[]> {
+  const rows = await db
+    .select({ date: events.date, time: events.time, title: events.title, ministry: ministries.name, role: roles.name })
+    .from(assignments)
+    .innerJoin(events, eq(events.id, assignments.eventId))
+    .innerJoin(roles, eq(roles.id, assignments.roleId))
+    .innerJoin(ministries, eq(ministries.id, roles.ministryId))
+    .where(and(eq(assignments.volunteerId, volunteerId), gte(events.date, today)));
+  return upcomingAssignments(rows, today);
 }
 
 export async function endSession(db: Db, sessionToken: string) {

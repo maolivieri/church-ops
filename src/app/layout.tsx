@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { Banner } from "./brand";
 import { logout } from "./actions";
-import { currentLeader } from "./session";
+import { currentPerson } from "./session";
 import "./globals.css";
 
 // Absolute URLs (og:image) need a base. Without APP_URL (e.g. local runs) the
@@ -31,7 +31,8 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // The public schedule (R12) has no header: no leader e-mail, no edit links.
   const isPublic = (await headers()).get("x-public-page") === "1";
-  const leader = isPublic ? null : await currentLeader();
+  const person = isPublic ? null : await currentPerson();
+  const isLeader = person?.role === "leader";
   return (
     <html lang="pt-BR">
       <body>
@@ -39,14 +40,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <header className="top">
             <Link href="/" className="brand-link"><Banner transparent height={36} /></Link>
             <nav>
-              <Link href="/events">Cultos e eventos</Link>
-              <Link href="/volunteers">Voluntários</Link>
-              <Link href="/ministries">Ministérios</Link>
-              <Link href="/songs">Músicas</Link>
-              {leader && <Link href="/som">Som</Link>}
-              {leader ? (
+              {/* A signed-in volunteer gets a reduced header (R21). */}
+              {person?.role !== "volunteer" && (
+                <>
+                  <Link href="/events">Cultos e eventos</Link>
+                  <Link href="/volunteers">Voluntários</Link>
+                  <Link href="/ministries">Ministérios</Link>
+                  <Link href="/songs">Músicas</Link>
+                </>
+              )}
+              {isLeader && <Link href="/som">Som</Link>}
+              {person && !(person.role === "volunteer" && person.mustChangePassword) && <Link href="/minhas-escalas">Minhas escalas</Link>}
+              {person ? (
                 <form action={logout} className="inline">
-                  <span className="muted">{leader.email}</span>
+                  <span className="muted">{person.email}</span>
                   <button className="link">Sair</button>
                 </form>
               ) : (

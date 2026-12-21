@@ -6,7 +6,7 @@ import { formatDay } from "@/domain/dates";
 import { createEvent, rotateShareLink } from "../actions";
 import { appUrl } from "../mailer";
 import { Flash, type SearchParams } from "../flash";
-import { currentLeader } from "../session";
+import { pageLeader } from "../session";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default async function EventsPage({ searchParams }: { searchParams: SearchParams }) {
   const flash = await searchParams;
-  const [events, leader] = await Promise.all([listEvents(await getDb(), today()), currentLeader()]);
+  const [events, leader] = await Promise.all([listEvents(await getDb(), today()), pageLeader()]);
   const token = leader ? await shareLinkForLeader(await getDb(), leader.id) : null;
   return (
     <>
