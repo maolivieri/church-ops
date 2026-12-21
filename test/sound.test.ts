@@ -5,15 +5,19 @@ import {
   FADERS,
   cellSize,
   cellX,
+  configFromFields,
   defaultSound,
   formatVersionDate,
   offInputs,
   outputsOfMix,
+  rearRows,
   snakeCells,
+  snakeRows,
   soundFromFields,
   soundSchema,
   soundWarnings,
   tapePieces,
+  withoutPatch,
   type SoundData,
 } from "@/domain/sound";
 import { isPdfKind, PDF_KINDS, renderSoundPdf } from "@/app/som/pdf";
@@ -152,14 +156,7 @@ describe("snake and sheet helpers", () => {
 
 describe("editor form", () => {
   const fields = (extra: Record<string, string> = {}) => {
-    const d = defaultSound();
     const f: Record<string, string> = {
-      "cfg.w": String(d.cfg.w),
-      "cfg.h": String(d.cfg.h),
-      "cfg.f1": String(d.cfg.f1),
-      "cfg.f2": String(d.cfg.f2),
-      "cfg.k": String(d.cfg.k),
-      "cfg.gap": String(d.cfg.gap),
       "med.E.nome": "Esquerda",
       "med.E.in": "20",
       "med.E.out": "4",
@@ -174,18 +171,78 @@ describe("editor form", () => {
   it("builds a snapshot; A = B copies side A; empty output rows are dropped", () => {
     const r = soundFromFields(
       fields({ "f0.a.n": "Voz 1", "f0.a.con": "01e", "f0.same": "on", "f0.b.n": "ignorado", "out0.con": "aux1d", "out0.nome": "In-ear" }),
+      { ...defaultSound().cfg, w: 27 },
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
+    expect(r.data.cfg.w).toBe(27); // the sizes are edited on the print view
     expect(r.data.faders[0].b.n).toBe("Voz 1");
     expect(r.data.faders[0].a.con).toBe("01E");
     expect(r.data.saidas).toEqual([{ con: "AUX1D", nome: "In-ear", origem: "" }]);
   });
 
   it("refuses sizes outside the limits with a readable message", () => {
-    const r = soundFromFields(fields({ "cfg.w": "3" }));
+    const sent: Record<string, string> = { "cfg.w": "3" };
+    const r = configFromFields((n) => sent[n] ?? null, defaultSound().cfg);
     expect(r).toMatchObject({ ok: false });
     if (!r.ok) expect(r.errors[0]).toContain("Distância entre faders");
+  });
+});
+
+describe("print settings", () => {
+  const read = (sent: Record<string, string>) => configFromFields((n) => sent[n] ?? null, defaultSound().cfg);
+
+  it("changes only the sizes that were typed, accepting a decimal comma", () => {
+    expect(read({ "cfg.w": "26,5", "cfg.h": "30" })).toEqual({ ok: true, cfg: { ...defaultSound().cfg, w: 26.5, h: 30 } });
+  });
+
+  it("refuses an empty size and an unknown position", () => {
+    expect(read({ "cfg.h": "" })).toMatchObject({ ok: false, errors: [expect.stringContaining("Altura")] });
+    expect(read({ "cfg.in1": "meio" })).toMatchObject({ ok: false, errors: [expect.stringContaining("entrada 1")] });
+  });
+
+  it("opens versions saved before the back-panel drawing existed", () => {
+    const old = JSON.parse(JSON.stringify(sample()));
+    delete old.cfg.in1;
+    expect(soundSchema.parse(old).cfg.in1).toBe("cima-esquerda");
+  });
+});
+
+describe("drawings of the snakes and the back of the desk", () => {
+  it("draws a snake in rows of six, the AUX outputs right after input 20", () => {
+    const rows = snakeRows(defaultSound(), "E");
+    expect(rows.map((r) => r.length)).toEqual([6, 6, 6, 6]);
+    expect(rows[3].map((c) => c.connector)).toEqual(["19E", "20E", "AUX1E", "AUX2E", "AUX3E", "AUX4E"]);
+  });
+
+  it("shows desk input and snake connector on the back, never the channel name", () => {
+    const rows = rearRows(sample());
+    expect(rows.map((r) => r.length)).toEqual([16, 16]);
+    expect(rows[0][0]).toEqual({ input: "1", connector: "01E" });
+    expect(JSON.stringify(rows)).not.toContain("Voz 1");
+    expect(pdfText(renderSoundPdf("traseira", sample()).bytes)).toContain("(05E)");
+    expect(pdfText(renderSoundPdf("traseira", sample()).bytes)).not.toContain("Viol");
+  });
+
+  it("puts input 1 in the chosen corner", () => {
+    const corners = (in1: SoundData["cfg"]["in1"]) => {
+      const r = rearRows({ ...sample(), cfg: { ...sample().cfg, in1 } });
+      return [r[0][0], r[0][15], r[1][0], r[1][15]].map((c) => c.input);
+    };
+    expect(corners("cima-esquerda")).toEqual(["1", "16", "17", "32"]);
+    expect(corners("cima-direita")).toEqual(["16", "1", "32", "17"]);
+    expect(corners("baixo-esquerda")).toEqual(["17", "32", "1", "16"]);
+    expect(corners("baixo-direita")).toEqual(["32", "17", "16", "1"]);
+  });
+
+  it("leaves the blank templates without channels, keeping the church's own snakes", () => {
+    const d = sample();
+    d.medusas.D = { nome: "Direita", in: 3, out: 1, off: "02" };
+    expect(snakeCells(withoutPatch(d), "D").map((c) => [c.connector, c.kind, c.name])).toEqual([["01D", "in", ""], ["02D", "off", ""], ["03D", "in", ""], ["AUX1D", "out", ""]]);
+    const text = pdfText(renderSoundPdf("modelo-medusas", d).bytes);
+    expect(text).toContain("(03D)");
+    expect(text).not.toContain("Voz 1");
+    expect(pdfText(renderSoundPdf("modelo-traseira", d).bytes)).not.toContain("05E");
   });
 });
 
@@ -199,9 +256,11 @@ describe("PDFs", () => {
     const d = sample();
     const pages = (kind: (typeof PDF_KINDS)[number]) => (pdfText(renderSoundPdf(kind, d).bytes).match(/\/Type \/Page\b/g) ?? []).length;
     expect(pdfText(renderSoundPdf("etiqueta", d).bytes).startsWith("%PDF")).toBe(true);
-    expect(pages("patches")).toBe(2);
+    expect(pages("medusas")).toBe(1);
+    expect(pages("traseira")).toBe(1);
+    expect(pages("resumo")).toBe(2); // one sheet, front and back
     expect(pages("calibracao")).toBe(1);
-    expect(pages("modelo-patches")).toBe(2);
+    expect(pages("modelo-medusas")).toBe(1);
     const box = (kind: (typeof PDF_KINDS)[number]) => {
       const m = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdfText(renderSoundPdf(kind, d).bytes))!;
       return [Number(m[1]), Number(m[2])];
@@ -209,9 +268,9 @@ describe("PDFs", () => {
     // A4 landscape label sheet: 297 × 210 mm = 841.89 × 595.28 pt
     expect(box("etiqueta")[0]).toBeCloseTo(841.89, 1);
     expect(box("etiqueta")[1]).toBeCloseTo(595.28, 1);
-    // A4 portrait general sheet
-    expect(box("geral")[0]).toBeCloseTo(595.28, 1);
-    expect(box("geral")[1]).toBeCloseTo(841.89, 1);
+    // A4 portrait summary
+    expect(box("resumo")[0]).toBeCloseTo(595.28, 1);
+    expect(box("resumo")[1]).toBeCloseTo(841.89, 1);
   });
 
   it("draws the label's colour stripe only on the cell that has a microphone colour", () => {
@@ -224,8 +283,8 @@ describe("PDFs", () => {
 
   it("puts the version date in the footer only when given", () => {
     const d = sample();
-    expect(pdfText(renderSoundPdf("geral", d).bytes)).not.toContain("20/12/2026");
-    expect(pdfText(renderSoundPdf("geral", d, "20/12/2026").bytes)).toContain("20/12/2026");
+    expect(pdfText(renderSoundPdf("resumo", d).bytes)).not.toContain("20/12/2026");
+    expect(pdfText(renderSoundPdf("resumo", d, "20/12/2026").bytes)).toContain("20/12/2026");
   });
 });
 

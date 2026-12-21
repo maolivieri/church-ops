@@ -278,8 +278,50 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
   await expect(versions.getByRole("listitem")).toHaveCount(3);
   await expect(page.getByLabel("Mix 1 · nome")).toHaveValue("");
 
+  // Desk label: typing a size changes the preview and what gets printed, before saving
+  const tabs = page.getByRole("navigation", { name: "Páginas do som" });
+  await tabs.getByRole("link", { name: "Etiqueta da mesa" }).click();
+  await expect(page.getByRole("navigation", { name: "Menu principal" })).toBeVisible();
+  const preview = page.getByRole("region", { name: "Prévia da etiqueta" });
+  await expect(preview.locator("[data-fader]")).toHaveCount(30);
+  await expect(preview.locator('[data-fader="1"]')).toContainText("1 VOZ 1");
+  await expect(preview.locator('[data-fader="1"] [data-color="rosa"]')).toHaveCount(1);
+  const width = () => preview.locator('[data-fader="2"]').evaluate((e) => e.getBoundingClientRect().width);
+  const widthBefore = await width();
+  await page.getByLabel("Largura da etiqueta (mm)").fill("39");
+  await expect.poll(async () => (await width()) / widthBefore).toBeCloseTo(1.5, 1);
+  await expect(page.getByRole("link", { name: "Imprimir com os canais" })).toHaveAttribute("href", /cfg\.w=39/);
+  await page.getByRole("button", { name: "Salvar medidas" }).click();
+  await expect(page.getByRole("status")).toContainText("Medidas salvas");
+  await expect(page.getByLabel("Largura da etiqueta (mm)")).toHaveValue("39");
+  expect((await page.request.get("/som/pdf/etiqueta?cfg.w=999")).status()).toBe(400);
+
+  // Snakes, back of the desk (no channel names) and summary
+  await tabs.getByRole("link", { name: "Medusas" }).click();
+  await expect(page.getByRole("region", { name: "Medusa esquerda" })).toContainText("Voz 1");
+  await tabs.getByRole("link", { name: "Traseira da mesa" }).click();
+  const rear = page.getByRole("region", { name: "Entradas na traseira da mesa" });
+  await expect(rear.getByRole("listitem").first()).toHaveText("IN 101E");
+  await expect(rear).not.toContainText("Voz 1");
+  await page.getByLabel(/Onde fica a entrada 1/).selectOption("cima-direita");
+  await page.getByRole("button", { name: "Salvar posição" }).click();
+  await expect(rear.getByRole("listitem").first()).toContainText("IN 16");
+  await tabs.getByRole("link", { name: "Resumo" }).click();
+  await expect(page.getByRole("region", { name: "Canais" })).toContainText("Voz 1");
+  await expect(page.getByRole("link", { name: "Imprimir resumo" })).toBeVisible();
+
+  // Saving the channels keeps the sizes set on the label page
+  await tabs.getByRole("link", { name: "Canais e patches" }).click();
+  await expect(page.getByLabel("Fader 1 A · nome")).toHaveValue("Voz 1");
+  await page.getByRole("button", { name: "Salvar nova versão" }).click();
+  await expect(page.getByRole("status")).toContainText("Versão salva");
+  await tabs.getByRole("link", { name: "Etiqueta da mesa" }).click();
+  await expect(page.getByLabel("Largura da etiqueta (mm)")).toHaveValue("39");
+  await stranger.goto("/som/mesa");
+  await expect(stranger).toHaveURL(/\/entrar/);
+
   // PDFs
-  for (const kind of ["etiqueta", "calibracao", "geral", "patches", "modelo-etiqueta", "modelo-etiqueta-ab", "modelo-geral", "modelo-patches"]) {
+  for (const kind of ["etiqueta", "calibracao", "modelo-etiqueta", "modelo-etiqueta-ab", "medusas", "modelo-medusas", "traseira", "modelo-traseira", "resumo"]) {
     const res = await page.request.get(`/som/pdf/${kind}`);
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toBe("application/pdf");

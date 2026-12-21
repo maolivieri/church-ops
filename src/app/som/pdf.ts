@@ -12,13 +12,14 @@ import {
   PAGE_MARGIN_MM,
   cellSize,
   cellX,
-  defaultSound,
-  deskInputs,
   outputsOfMix,
+  rearRows,
   sideB,
-  snakeCells,
+  snakeRows,
   tapePieces,
+  withoutPatch,
   type Fader,
+  type MedusaId,
   type Side,
   type SoundData,
 } from "@/domain/sound";
@@ -26,12 +27,13 @@ import {
 export const PDF_KINDS = [
   "etiqueta",
   "calibracao",
-  "geral",
-  "patches",
   "modelo-etiqueta",
   "modelo-etiqueta-ab",
-  "modelo-geral",
-  "modelo-patches",
+  "medusas",
+  "modelo-medusas",
+  "traseira",
+  "modelo-traseira",
+  "resumo",
 ] as const;
 export type PdfKind = (typeof PDF_KINDS)[number];
 
@@ -61,18 +63,18 @@ interface Col {
   w: number;
 }
 
-/** A simple table with wrapped text; `minH` leaves room to write by hand. */
+/** A simple table with wrapped text. */
 function table(
   doc: jsPDF,
   x: number,
   y0: number,
   cols: Col[],
   rows: string[][],
-  o: { fs?: number; minH?: number; pageH?: number; bold0?: boolean } = {},
+  o: { fs?: number; bold0?: boolean } = {},
 ): number {
   const fs = o.fs ?? 8;
   const lh = fs * PT * 1.2;
-  const pageH = o.pageH ?? 287;
+  const pageH = 287;
   let y = y0;
   doc.setLineWidth(0.2).setDrawColor(120);
   const head = () => {
@@ -91,7 +93,7 @@ function table(
   for (const r of rows) {
     doc.setFontSize(fs);
     const cells = r.map((v, i) => doc.splitTextToSize(fix(v), cols[i].w - 2) as string[]);
-    const h = Math.max(o.minH ?? 0, Math.max(...cells.map((c) => c.length)) * lh + 2);
+    const h = Math.max(...cells.map((c) => c.length)) * lh + 2;
     if (y + h > pageH) {
       doc.addPage();
       y = 12;
@@ -248,97 +250,143 @@ function calibrationPdf(data: SoundData) {
   return doc;
 }
 
-// ── 2. General sheet ────────────────────────────────────────────────────────
+// ── 2. Snakes ───────────────────────────────────────────────────────────────
 
-function generalPdf(data: SoundData, blank: boolean) {
+/** An XLR connector seen from the front: ring and three pins. */
+function xlr(doc: jsPDF, cx: number, cy: number, r: number) {
+  doc.setDrawColor(0).setLineWidth(0.3).setLineDashPattern([], 0).circle(cx, cy, r, "S");
+  doc.setFillColor(0, 0, 0);
+  for (const [dx, dy] of [[-0.42, -0.1], [0.42, -0.1], [0, 0.45]]) doc.circle(cx + dx * r, cy + dy * r, r * 0.13, "F");
+}
+
+const SNAKE_PAD = 3;
+
+/** One snake box, `w` mm wide, cable at the bottom. Returns the y below it. */
+function drawSnake(doc: jsPDF, data: SoundData, id: MedusaId, x0: number, y0: number, w: number, ch: number): number {
+  const rows = snakeRows(data, id);
+  const gap = 1.2;
+  const cw = (w - 2 * SNAKE_PAD - 5 * gap) / 6;
+  const boxH = 2 * SNAKE_PAD + rows.length * ch + Math.max(0, rows.length - 1) * gap;
+  doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(0).text(fix(data.medusas[id].nome), x0, y0 + 3.5);
+  const top = y0 + 9;
+  doc.setDrawColor(0).setLineDashPattern([], 0).setLineWidth(0.9);
+  doc.roundedRect(x0 + w / 2 - 14, top - 3.5, 28, 7, 2, 2, "S"); // handle
+  doc.setFillColor(255, 255, 255).roundedRect(x0, top, w, boxH, 2, 2, "FD");
+  doc.setFillColor(90, 90, 90).setLineWidth(0.3).rect(x0 + w / 2 - 4, top + boxH, 8, 3, "FD"); // cable
+  rows.forEach((row, r) =>
+    row.forEach((c, i) => {
+      const x = x0 + SNAKE_PAD + i * (cw + gap);
+      const y = top + SNAKE_PAD + r * (ch + gap);
+      doc.setDrawColor(130).setLineWidth(0.2);
+      if (c.kind === "out") doc.setFillColor(255, 236, 220);
+      else if (c.kind === "off") doc.setFillColor(225, 225, 225);
+      else doc.setFillColor(255, 255, 255);
+      doc.roundedRect(x, y, cw, ch, 1, 1, "FD");
+      doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(0).text(c.connector, x + 1, y + 1.2, { baseline: "top" });
+      xlr(doc, x + cw - 3.4, y + 3.2, 2.3);
+      if (c.kind === "off") {
+        doc.setFont("helvetica", "normal").setFontSize(6).setTextColor(90).text("INATIVO", x + 1, y + ch - 1.2).setTextColor(0);
+        return;
+      }
+      if (c.name) {
+        doc.setFont("helvetica", "bold").setFontSize(7);
+        doc.text((doc.splitTextToSize(fix(c.name), cw - 2) as string[]).slice(0, 2), x + 1, y + 6.4, { baseline: "top" });
+      }
+      if (c.to) doc.setFont("helvetica", "normal").setFontSize(7).setTextColor(60).text(fix(c.to), x + 1, y + ch - 1.2).setTextColor(0);
+    }),
+  );
+  return top + boxH + 3;
+}
+
+function snakesPdf(data: SoundData, blank: boolean) {
+  const doc = newDoc("landscape");
+  title(doc, blank ? "Medusas - modelo em branco" : "Medusas", "Vista de frente, cabo embaixo · branco = entrada (vai para a mesa) · laranja = saída AUX (vem da mesa) · cinza = inativo");
+  const source = blank ? withoutPatch(data) : data;
+  // The page fits five rows at the best height; bigger snakes get lower cells.
+  const rows = Math.max(1, ...MEDUSAS.map((id) => snakeRows(source, id).length));
+  const ch = Math.min(24, (200 - 26 - 12 - 2 * SNAKE_PAD) / rows - 1.2);
+  MEDUSAS.forEach((id, i) => drawSnake(doc, source, id, 10 + i * 141, 26, 136, ch));
+  return doc;
+}
+
+// ── 3. Back of the desk ─────────────────────────────────────────────────────
+
+/** Desk inputs and the snake connector plugged in each; no channel names. */
+function drawRear(doc: jsPDF, data: SoundData, x0: number, y0: number, w: number, rowH: number): number {
+  const rows = rearRows(data);
+  const pad = 3;
+  const cw = (w - 2 * pad) / 16;
+  const h = rows.length * rowH + 2 * pad;
+  doc.setDrawColor(0).setLineDashPattern([], 0).setLineWidth(0.9).roundedRect(x0, y0, w, h, 2, 2, "S");
+  const r = Math.min(cw * 0.33, rowH * 0.2);
+  rows.forEach((row, ri) =>
+    row.forEach((c, i) => {
+      const x = x0 + pad + i * cw;
+      const y = y0 + pad + ri * rowH;
+      const fs = Math.min(11, cw * 0.62);
+      doc.setFont("helvetica", "normal").setFontSize(fs * 0.85).setTextColor(60);
+      doc.text(`IN ${c.input}`, x + cw / 2, y + 1, { align: "center", baseline: "top" }).setTextColor(0);
+      xlr(doc, x + cw / 2, y + rowH * 0.2 + r, r);
+      const by = y + rowH * 0.24 + 2 * r;
+      const bh = Math.min(10, y + rowH - 1 - by);
+      doc.setDrawColor(130).setLineWidth(0.2).rect(x + 0.5, by, cw - 1, bh);
+      if (c.connector) doc.setFont("helvetica", "bold").setFontSize(fs).text(c.connector, x + cw / 2, by + bh / 2, { align: "center", baseline: "middle", maxWidth: cw - 1 });
+    }),
+  );
+  return y0 + h;
+}
+
+function rearPdf(data: SoundData, blank: boolean) {
+  const doc = newDoc("landscape");
+  title(doc, blank ? "Traseira da mesa - modelo em branco" : "Traseira da mesa", "Si Expression 3 vista por trás · em cima, a entrada da mesa; no quadro, o conector da medusa");
+  drawRear(doc, blank ? withoutPatch(data) : data, 10, 30, 277, 50);
+  return doc;
+}
+
+// ── 4. Summary: one sheet, front and back ───────────────────────────────────
+
+function summaryPdf(data: SoundData) {
   const doc = newDoc("portrait");
-  const bl = (v: string) => (blank ? "" : v);
-  title(doc, blank ? "Folha geral - modelo em branco" : "Som · folha geral", blank ? "Preencha à mão" : undefined);
-  const rows = data.faders.map((f, i) => {
-    const b = sideB(f);
-    return [String(i + 1), bl(f.a.n), bl(f.a.t), blank ? "" : f.same ? (f.a.n ? "= A" : "") : b.n, blank || f.same ? "" : b.t];
-  });
+  title(doc, "Som · resumo", "Frente: canais, mixes e efeitos · Verso: medusas e traseira da mesa");
+  const cells = (s: Side) => [s.n, s.t, s.cor, s.in, s.con];
   const y = table(
     doc,
     10,
     23,
-    [{ t: "Fader", w: 12 }, { t: "Página A · nome", w: 52 }, { t: "A · detalhe", w: 36 }, { t: "Página B · nome", w: 52 }, { t: "B · detalhe", w: 38 }],
-    rows,
-    { fs: 7.5, bold0: true, minH: blank ? 5.2 : 0 },
+    [
+      { t: "Fader", w: 9 },
+      { t: "A · nome", w: 34 }, { t: "A · detalhe", w: 24 }, { t: "Cor", w: 13 }, { t: "IN", w: 10 }, { t: "Med.", w: 11 },
+      { t: "B · nome", w: 33 }, { t: "B · detalhe", w: 22 }, { t: "Cor", w: 13 }, { t: "IN", w: 10 }, { t: "Med.", w: 11 },
+    ],
+    data.faders.map((f, i) => [String(i + 1), ...cells(f.a), ...(f.same ? [f.a.n ? "= A" : "", "", "", "", ""] : cells(sideB(f)))]),
+    { fs: 6.8, bold0: true },
   );
-  const yy = y + 5;
-  table(
-    doc,
-    10,
-    yy,
-    [{ t: "Mix", w: 10 }, { t: "Nome", w: 58 }, { t: "Sai por", w: 22 }],
-    data.mixes.map((m, i) => [String(i + 1), bl(m.nome), blank ? "" : outputsOfMix(data, i + 1).join(", ")]),
-    { fs: 7.5, bold0: true, minH: blank ? 5 : 0 },
-  );
+  // Mixes, effects and matrixes sit side by side: keep them on one page.
+  let yy = y + 4;
+  if (yy + 78 > 287) {
+    doc.addPage();
+    yy = 14;
+  }
+  const o = { fs: 7, bold0: true };
+  table(doc, 10, yy, [{ t: "Mix", w: 10 }, { t: "Nome", w: 58 }, { t: "Sai por", w: 22 }], data.mixes.map((m, i) => [String(i + 1), m.nome, outputsOfMix(data, i + 1).join(", ")]), o);
   const y2 = table(
     doc,
     105,
     yy,
     [{ t: "FX", w: 11 }, { t: "Tipo / zona", w: 36 }, { t: "Quem envia", w: 48 }],
-    data.fx.map((f, i) => [`FX${i + 1}`, blank ? "" : `${f.tipo}${f.zona ? ` (${f.zona})` : ""}`, bl(f.quem)]),
-    { fs: 7.5, bold0: true, minH: blank ? 7 : 0 },
+    data.fx.map((f, i) => [`FX${i + 1}`, `${f.tipo}${f.zona ? ` (${f.zona})` : ""}`, f.quem]),
+    o,
   );
-  table(
-    doc,
-    105,
-    y2 + 4,
-    [{ t: "Matrix", w: 14 }, { t: "Uso", w: 81 }],
-    data.mtx.map((m, i) => [`MTX${i + 1}`, bl(m.uso)]),
-    { fs: 7.5, bold0: true, minH: blank ? 5 : 0 },
-  );
-  return doc;
-}
-
-// ── 3. Patches ──────────────────────────────────────────────────────────────
-
-function patchesPdf(data: SoundData, blank: boolean) {
-  const doc = newDoc("landscape");
-  title(doc, blank ? "Patches - modelo em branco" : "Patches · traseira da mesa (entrada ← conector da medusa)", blank ? "Preencha à mão" : undefined);
-  const inputs = deskInputs(data);
-  const row = (i: number) => {
-    const x = inputs[i - 1];
-    return [`IN ${i}`, blank ? "" : x.connector, blank ? "" : x.names.join(" / ")];
-  };
-  const cols = [{ t: "Entrada", w: 16 }, { t: "Conector", w: 22 }, { t: "Canal", w: 96 }];
-  const opts = { fs: 8, bold0: true, minH: 9, pageH: 200 };
-  table(doc, 10, 24, cols, Array.from({ length: 16 }, (_, i) => row(i + 1)), opts);
-  table(doc, 153, 24, cols, Array.from({ length: 16 }, (_, i) => row(i + 17)), opts);
+  table(doc, 105, y2 + 4, [{ t: "Matrix", w: 14 }, { t: "Uso", w: 81 }], data.mtx.map((m, i) => [`MTX${i + 1}`, m.uso]), o);
 
   doc.addPage();
-  title(doc, blank ? "Medusas - modelo em branco" : "Medusas · entradas e saídas", "Fileiras de 6, como na medusa · ENTRADA vai para a mesa · SAÍDA vem da mesa");
-  const cw = 22.4;
-  const ch = 17;
-  const gap = 1.2;
-  const source = blank ? defaultSound() : data;
-  MEDUSAS.forEach((id, mi) => {
-    const x0 = 10 + mi * 141;
-    doc.setFont("helvetica", "bold").setFontSize(10).text(fix(source.medusas[id].nome), x0, 28);
-    snakeCells(source, id).forEach((c, i) => {
-      const x = x0 + (i % 6) * (cw + gap);
-      const y = 31 + Math.floor(i / 6) * (ch + gap);
-      doc.setDrawColor(0).setLineWidth(0.25);
-      if (c.kind === "out") doc.setFillColor(255, 236, 220).rect(x, y, cw, ch, "FD");
-      else if (c.kind === "off") doc.setFillColor(225, 225, 225).rect(x, y, cw, ch, "FD");
-      else doc.rect(x, y, cw, ch);
-      doc.setFont("helvetica", "bold").setFontSize(8.5).text(c.connector, x + 1, y + 1, { baseline: "top" });
-      doc.setFont("helvetica", "normal").setFontSize(5.5).setTextColor(100);
-      doc.text(c.kind === "out" ? "SAÍDA" : c.kind === "off" ? "INATIVO" : "ENTRADA", x + cw - 1, y + 1.2, { baseline: "top", align: "right" });
-      doc.setTextColor(0);
-      if (c.kind === "off" && !blank) {
-        doc.setDrawColor(120).line(x + 1, y + ch - 1, x + cw - 1, y + 5.5);
-      }
-      if (!blank && c.kind !== "off") {
-        doc.setFontSize(7).setFont("helvetica", "bold");
-        doc.text((doc.splitTextToSize(fix(c.name), cw - 2) as string[]).slice(0, 2), x + 1, y + 5.5, { baseline: "top" });
-        doc.setFont("helvetica", "normal").setFontSize(6).setTextColor(80).text(fix(c.to), x + 1, y + ch - 1.2).setTextColor(0);
-      }
-    });
-  });
+  title(doc, "Som · medusas e traseira da mesa");
+  const rows = MEDUSAS.reduce((n, id) => n + Math.max(1, snakeRows(data, id).length), 0);
+  const ch = Math.min(17, (283 - 18 - 62 - 2 * 20) / rows - 1.2);
+  let py = 18;
+  for (const id of MEDUSAS) py = drawSnake(doc, data, id, 10, py, 190, ch) + 2;
+  doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(0).text("Traseira da mesa", 10, py + 3.5);
+  drawRear(doc, data, 10, py + 6, 190, 23);
   return doc;
 }
 
@@ -347,12 +395,13 @@ function patchesPdf(data: SoundData, blank: boolean) {
 const FILENAMES: Record<PdfKind, string> = {
   etiqueta: "etiqueta-mesa.pdf",
   calibracao: "etiqueta-mesa-calibracao.pdf",
-  geral: "folha-geral.pdf",
-  patches: "patches.pdf",
   "modelo-etiqueta": "etiqueta-mesa-modelo-inteira.pdf",
   "modelo-etiqueta-ab": "etiqueta-mesa-modelo-AB.pdf",
-  "modelo-geral": "folha-geral-modelo.pdf",
-  "modelo-patches": "patches-modelo.pdf",
+  medusas: "medusas.pdf",
+  "modelo-medusas": "medusas-modelo.pdf",
+  traseira: "traseira-mesa.pdf",
+  "modelo-traseira": "traseira-mesa-modelo.pdf",
+  resumo: "som-resumo.pdf",
 };
 
 /**
@@ -363,12 +412,13 @@ export function renderSoundPdf(kind: PdfKind, data: SoundData, versionDate?: str
   const doc =
     kind === "etiqueta" ? labelPdf(data, "full")
     : kind === "calibracao" ? calibrationPdf(data)
-    : kind === "geral" ? generalPdf(data, false)
-    : kind === "patches" ? patchesPdf(data, false)
     : kind === "modelo-etiqueta" ? labelPdf(data, "blank")
     : kind === "modelo-etiqueta-ab" ? labelPdf(data, "blankAB")
-    : kind === "modelo-geral" ? generalPdf(data, true)
-    : patchesPdf(data, true);
+    : kind === "medusas" ? snakesPdf(data, false)
+    : kind === "modelo-medusas" ? snakesPdf(data, true)
+    : kind === "traseira" ? rearPdf(data, false)
+    : kind === "modelo-traseira" ? rearPdf(data, true)
+    : summaryPdf(data);
   if (versionDate) {
     const pages = doc.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {

@@ -60,20 +60,34 @@ const snake = z.object({
   off: text(100),
 });
 
+/** Where desk input 1 sits when you look at the back of the desk. */
+export const INPUT1_CORNERS = {
+  "cima-esquerda": "Em cima, à esquerda",
+  "cima-direita": "Em cima, à direita",
+  "baixo-esquerda": "Embaixo, à esquerda",
+  "baixo-direita": "Embaixo, à direita",
+} as const;
+export type Input1Corner = keyof typeof INPUT1_CORNERS;
+
+const cfgSchema = z.object({
+  /** Distance between faders (cell width), mm. */
+  w: z.number().min(10).max(60),
+  /** Cell height, mm. */
+  h: z.number().min(10).max(60),
+  /** Font size of line 1 and line 2, pt. */
+  f1: z.number().min(4).max(20),
+  f2: z.number().min(3).max(20),
+  /** Printer correction, %. 100 = none. */
+  k: z.number().min(50).max(150),
+  /** Space on the desk between faders 16 and 17, mm. */
+  gap: z.number().min(0).max(100),
+  /** Versions saved before the back-panel drawing do not have it. */
+  in1: z.enum(Object.keys(INPUT1_CORNERS) as [Input1Corner, ...Input1Corner[]]).default("cima-esquerda"),
+});
+export type SoundConfig = z.infer<typeof cfgSchema>;
+
 export const soundSchema = z.object({
-  cfg: z.object({
-    /** Distance between faders (cell width), mm. */
-    w: z.number().min(10).max(60),
-    /** Cell height, mm. */
-    h: z.number().min(10).max(60),
-    /** Font size of line 1 and line 2, pt. */
-    f1: z.number().min(4).max(20),
-    f2: z.number().min(3).max(20),
-    /** Printer correction, %. 100 = none. */
-    k: z.number().min(50).max(150),
-    /** Space on the desk between faders 16 and 17, mm. */
-    gap: z.number().min(0).max(100),
-  }),
+  cfg: cfgSchema,
   faders: z.array(fader).length(FADERS),
   mixes: z.array(z.object({ nome: text(60) })).length(MIXES),
   /** Snake outputs (AUX): where each mix comes out. Rows can be added. */
@@ -91,7 +105,7 @@ const emptySide = (): Side => ({ n: "", t: "", cor: "", in: "", con: "" });
 /** What a church starts with: nothing filled in, fixed quantities. */
 export function defaultSound(): SoundData {
   return {
-    cfg: { w: 26, h: 32, f1: 9, f2: 6.5, k: 100, gap: 20 },
+    cfg: { w: 26, h: 32, f1: 9, f2: 6.5, k: 100, gap: 20, in1: "cima-esquerda" },
     faders: Array.from({ length: FADERS }, () => ({ a: emptySide(), b: emptySide(), same: false })),
     mixes: Array.from({ length: MIXES }, () => ({ nome: "" })),
     saidas: [],
@@ -111,7 +125,7 @@ export const sideB = (f: Fader): Side => (f.same ? f.a : f.b);
 
 /** Field names used by the editor form, shared with the page. */
 export const field = {
-  cfg: (k: string) => `cfg.${k}`,
+  cfg: (k: keyof SoundConfig) => `cfg.${k}`,
   fader: (i: number, part: "a" | "b" | "same", k?: keyof Side) => (part === "same" ? `f${i}.same` : `f${i}.${part}.${k}`),
   mix: (i: number) => `m${i}`,
   fx: (i: number, k: "zona" | "tipo" | "quem") => `fx${i}.${k}`,
@@ -126,9 +140,11 @@ const MAX_OUTPUT_ROWS = 40;
 
 /**
  * Build a snapshot from the editor's form fields and validate it. Empty output
- * rows are dropped. Returns the issues as readable messages on failure.
+ * rows are dropped. The print settings (`cfg`) are edited on the print views,
+ * so they come from the current version. Returns the issues as readable
+ * messages on failure.
  */
-export function soundFromFields(get: (name: string) => string): { ok: true; data: SoundData } | { ok: false; errors: string[] } {
+export function soundFromFields(get: (name: string) => string, cfg: SoundConfig): { ok: true; data: SoundData } | { ok: false; errors: string[] } {
   const str = (n: string) => get(n);
   const num = (n: string) => (str(n).trim() === "" ? NaN : Number(str(n).replace(",", ".")));
   const readSide = (p: string): Side => ({
@@ -155,14 +171,7 @@ export function soundFromFields(get: (name: string) => string): { ok: true; data
     off: str(field.medusa(m, "off")),
   });
   const candidate = {
-    cfg: {
-      w: num("cfg.w"),
-      h: num("cfg.h"),
-      f1: num("cfg.f1"),
-      f2: num("cfg.f2"),
-      k: num("cfg.k"),
-      gap: num("cfg.gap"),
-    },
+    cfg,
     faders,
     mixes: Array.from({ length: MIXES }, (_, i) => ({ nome: str(field.mix(i)) })),
     saidas,
@@ -179,6 +188,21 @@ export function soundFromFields(get: (name: string) => string): { ok: true; data
   return { ok: false, errors: [...new Set(r.error.issues.map(issueMessage))] };
 }
 
+/**
+ * Print settings from a form or a query string, on top of `base`: a field that
+ * was not sent (null) keeps its current value.
+ */
+export function configFromFields(get: (name: string) => string | null, base: SoundConfig): { ok: true; cfg: SoundConfig } | { ok: false; errors: string[] } {
+  const num = (k: Exclude<keyof SoundConfig, "in1">) => {
+    const v = get(field.cfg(k));
+    if (v === null) return base[k];
+    return v.trim() === "" ? NaN : Number(v.replace(",", "."));
+  };
+  const r = cfgSchema.safeParse({ w: num("w"), h: num("h"), f1: num("f1"), f2: num("f2"), k: num("k"), gap: num("gap"), in1: get(field.cfg("in1")) ?? base.in1 });
+  if (r.success) return { ok: true, cfg: r.data };
+  return { ok: false, errors: [...new Set(r.error.issues.map((i) => issueMessage({ ...i, path: ["cfg", ...i.path] })))] };
+}
+
 function issueMessage(issue: z.core.$ZodIssue): string {
   const [head, ...rest] = issue.path;
   if (head === "cfg") {
@@ -189,6 +213,7 @@ function issueMessage(issue: z.core.$ZodIssue): string {
       f2: "Fonte da linha 2",
       k: "Correção da impressora",
       gap: "Vão entre os faders 16 e 17",
+      in1: "Posição da entrada 1",
     };
     return `${labels[String(rest[0])] ?? "Configuração"}: valor inválido ou fora do limite.`;
   }
@@ -363,6 +388,29 @@ export function snakeCells(data: SoundData, id: MedusaId): SnakeCell[] {
     cells.push({ connector, kind: "out", name: out?.nome ?? "", to: out?.origem ?? "" });
   }
   return cells;
+}
+
+/** Connectors in one row of a snake box. */
+export const SNAKE_COLUMNS = 6;
+
+/** The snake as it looks from the front (cable at the bottom): rows of six. */
+export function snakeRows(data: SoundData, id: MedusaId): SnakeCell[][] {
+  const cells = snakeCells(data, id);
+  return Array.from({ length: Math.ceil(cells.length / SNAKE_COLUMNS) }, (_, r) => cells.slice(r * SNAKE_COLUMNS, (r + 1) * SNAKE_COLUMNS));
+}
+
+/** The same desk and snakes with nothing patched: the blank templates. */
+export function withoutPatch(data: SoundData): SoundData {
+  return { ...defaultSound(), cfg: data.cfg, medusas: data.medusas };
+}
+
+/** The back of the desk, as seen from behind: two rows of 16 inputs, laid out
+ *  from the corner where input 1 sits. */
+export function rearRows(data: SoundData): { input: string; connector: string }[][] {
+  const inputs = deskInputs(data).map(({ input, connector }) => ({ input, connector }));
+  const rows = [inputs.slice(0, 16), inputs.slice(16)];
+  if (data.cfg.in1.endsWith("direita")) rows.forEach((r) => r.reverse());
+  return data.cfg.in1.startsWith("baixo") ? rows.reverse() : rows;
 }
 
 /** Desk inputs 1..32 with the connector and channel names that feed them. */
