@@ -47,6 +47,10 @@ describe("a visitor posting directly to an action (R11)", () => {
     await expect(actions.deleteSong(form({ songId: "1" }))).rejects.toThrow(/REDIRECT \/entrar/);
     await expect(actions.saveSongChart(form({ songId: "1", chart: "G C D" }))).rejects.toThrow(/REDIRECT \/entrar/);
 
+    await expect(actions.saveSound(form({ "cfg.w": "26" }))).rejects.toThrow(/REDIRECT \/entrar/);
+    await expect(actions.restoreSound(form({ versionId: "1" }))).rejects.toThrow(/REDIRECT \/entrar/);
+    expect(await repo.listSoundVersions(db)).toHaveLength(0);
+
     expect(await repo.listSongs(db)).toHaveLength(0);
     expect(await repo.listMinistries(db)).toHaveLength(0);
     expect(await repo.listEvents(db, "1900-01-01")).toHaveLength(0);

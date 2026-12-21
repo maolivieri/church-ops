@@ -11,6 +11,7 @@ import { ISSUE_LABEL } from "@/domain/schedule";
 import { MAX_CHART_LENGTH } from "@/domain/chart";
 import { inUseMessage, normalizeKey } from "@/domain/repertoire";
 import { normalizeEmail } from "@/domain/access";
+import { soundFromFields, soundWarnings } from "@/domain/sound";
 import { appUrl, sendLoginLink } from "./mailer";
 import { requireLeader, SESSION_COOKIE } from "./session";
 
@@ -243,6 +244,31 @@ export async function setSongKey(form: FormData) {
   );
   await repo.setRepertoireKey(await getDb(), eventId, input.itemId, input.key);
   revalidatePath(path);
+}
+
+// ── Sound area (R18, R19) ───────────────────────────────────────────────────
+
+/** One Save = one new version, with the label settings included. Warnings are
+ *  shown after saving and never block it (R18). */
+export async function saveSound(form: FormData) {
+  const leader = await requireLeader();
+  const note = parse(z.string().trim().max(200, "A nota é longa demais (máximo de 200 caracteres)."), String(form.get("note") ?? ""), "/som");
+  const r = soundFromFields((n) => String(form.get(n) ?? ""));
+  if (!r.ok) back("/som", { error: r.errors.join(" ") });
+  await repo.saveSoundVersion(await getDb(), { data: r.data, savedBy: leader.email, note, now: new Date() });
+  revalidatePath("/som");
+  const warnings = soundWarnings(r.data);
+  back("/som", warnings.length ? { warning: `Versão salva, com ${warnings.length} aviso(s) no patch — veja a lista abaixo.` } : { info: "Versão salva." });
+}
+
+/** Restoring copies an old version into a new one; nothing is deleted (R19). */
+export async function restoreSound(form: FormData) {
+  const leader = await requireLeader();
+  const versionId = parse(id, form.get("versionId"), "/som");
+  const restored = await repo.restoreSoundVersion(await getDb(), versionId, leader.email, new Date());
+  if (!restored) back("/som", { error: "Essa versão não existe." });
+  revalidatePath("/som");
+  back("/som", { info: `Versão ${versionId} restaurada como uma nova versão.` });
 }
 
 // ── Public schedule link (R12) ──────────────────────────────────────────────

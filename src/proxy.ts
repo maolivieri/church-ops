@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Runs only for the public schedule (R12). It tells the root layout to leave
+/** Runs only for the public schedule (R12) and the sound area's secret link
+ *  and PDFs (R20). It tells the root layout to leave
  *  out the leader header (e-mail, edit links) and keeps the secret token from
  *  leaking through the Referer header or search engines. */
 export function proxy(request: NextRequest) {
@@ -13,4 +14,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: "/escala/:path*" };
+// `/som` itself (the leader's editor) is not matched: it keeps its header.
+export const config = { matcher: ["/escala/:path*", "/som/:path+"] };

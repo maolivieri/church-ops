@@ -34,3 +34,6 @@ fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
 .danger-zone { margin-top: 32px; }
 .chart pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }
 .chart textarea, textarea.chart-input { font-family: ui-monospace, Menlo, Consolas, monospace; width: 100%; box-sizing: border-box; }
+/* Sound area: the editor is wider than the other pages */
+main:has(.wide-editor) { max-width: 1400px; }
+.pdf-links { columns: 2; }
