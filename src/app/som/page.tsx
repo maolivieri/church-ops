@@ -9,6 +9,7 @@ import {
   MEDUSAS,
   MIC_COLORS,
   MIXES,
+  SNAKE_COLORS,
   defaultSound,
   field,
   formatVersionDate,
@@ -29,11 +30,11 @@ import { UnsavedWarning } from "./unsaved-warning";
 
 export const dynamic = "force-dynamic";
 
-function ColorSelect({ name, value, label }: { name: string; value: string; label: string }) {
+function ColorSelect({ name, value, label, colors = MIC_COLORS }: { name: string; value: string; label: string; colors?: Record<string, string> }) {
   return (
     <Select name={name} defaultValue={value} aria-label={label}>
       <option value="">sem cor</option>
-      {Object.keys(MIC_COLORS).map((c) => <option key={c} value={c}>{c}</option>)}
+      {Object.keys(colors).map((c) => <option key={c} value={c}>{c}</option>)}
     </Select>
   );
 }
@@ -127,8 +128,10 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
               <label>Entradas <Input name={field.medusa(m, "in")} type="number" defaultValue={data.medusas[m].in} size={3} aria-label={`Medusa ${m} · entradas`} /></label>
               <label>Saídas <Input name={field.medusa(m, "out")} type="number" defaultValue={data.medusas[m].out} size={3} aria-label={`Medusa ${m} · saídas`} /></label>
               <label>Inativos <Input name={field.medusa(m, "off")} defaultValue={data.medusas[m].off} size={14} aria-label={`Medusa ${m} · conectores inativos`} /></label>
+              <label>Cor <ColorSelect key={data.medusas[m].cor} name={field.medusa(m, "cor")} value={data.medusas[m].cor} label={`Medusa ${m} · cor`} colors={SNAKE_COLORS} /></label>
             </div>
           ))}
+          <p className="muted">A cor é um fundo claro nos conectores dessa medusa (01E, 01D…), nas telas e na impressão.</p>
           <h3>Saídas (AUX)</h3>
           <Table>
             <TableHeader>

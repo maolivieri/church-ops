@@ -1,4 +1,4 @@
-import { INPUT1_CORNERS, field } from "@/domain/sound";
+import { INPUT1_CORNERS, field, snakeLegend } from "@/domain/sound";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { saveSoundConfig } from "../../actions";
@@ -23,7 +23,7 @@ export default async function RearPage({ searchParams }: { searchParams: SearchP
         <PrintLink href="/som/pdf/traseira">Imprimir com os patches</PrintLink>
         <PrintLink outline href="/som/pdf/modelo-traseira">Imprimir em branco</PrintLink>
       </div>
-      <p className="muted mb-4">Si Expression 3 vista por trás. Em cima, a entrada da mesa; no quadro, o conector da medusa: branco = esquerda, azul = direita.</p>
+      <p className="muted mb-4">Si Expression 3 vista por trás. Em cima, a entrada da mesa; no quadro, o conector da medusa. {snakeLegend(data)}</p>
       <RearPanel data={data} />
       <form action={saveSoundConfig} className="mt-4 flex flex-wrap items-end gap-3">
         <input type="hidden" name="view" value="traseira" />

@@ -1,4 +1,4 @@
-import { MEDUSAS, MIC_COLORS, inputLabel, outputsOfMix, sideB, type Side } from "@/domain/sound";
+import { MEDUSAS, MIC_COLORS, inputLabel, outputsOfMix, sideB, snakeLegend, type Side, type SoundData } from "@/domain/sound";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { Connector, RearPanel, SnakePanel } from "../panels";
@@ -9,7 +9,7 @@ import { soundForLeader } from "../view-data";
 export const dynamic = "force-dynamic";
 
 /** Colour bar, name over detail; then desk input over snake connector. */
-function Cells({ side }: { side: Side }) {
+function Cells({ data, side }: { data: SoundData; side: Side }) {
   return (
     <>
       <TableCell className="py-1.5">
@@ -27,7 +27,7 @@ function Cells({ side }: { side: Side }) {
       </TableCell>
       <TableCell className="py-1.5 leading-tight whitespace-nowrap">
         {side.in && <strong className="block">{inputLabel(side.in)}</strong>}
-        {side.con && <span className="muted block text-xs"><Connector name={side.con} /></span>}
+        {side.con && <span className="muted block text-xs"><Connector data={data} name={side.con} /></span>}
       </TableCell>
     </>
   );
@@ -42,7 +42,7 @@ export default async function SummaryPage() {
       <SoundTabs current="/som/resumo" />
       <div className="my-4 flex flex-wrap items-center gap-3">
         <PrintLink href="/som/pdf/resumo">Imprimir resumo</PrintLink>
-        <span className="muted">Uma folha A4, frente e verso. Conector em azul = medusa direita.</span>
+        <span className="muted">Uma folha A4, frente e verso. {snakeLegend(data)}</span>
       </div>
 
       <div className="mb-6 grid items-start gap-6 min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -59,8 +59,8 @@ export default async function SummaryPage() {
               {data.faders.map((f, i) => (
                 <TableRow key={i}>
                   <TableCell className="py-1.5"><strong className="text-base">{i + 1}</strong></TableCell>
-                  <Cells side={f.a} />
-                  {f.same ? <TableCell colSpan={2} className="muted py-1.5">{f.a.n && "= A"}</TableCell> : <Cells side={sideB(f)} />}
+                  <Cells data={data} side={f.a} />
+                  {f.same ? <TableCell colSpan={2} className="muted py-1.5">{f.a.n && "= A"}</TableCell> : <Cells data={data} side={sideB(f)} />}
                 </TableRow>
               ))}
             </TableBody>
@@ -73,7 +73,7 @@ export default async function SummaryPage() {
               <TableHeader><TableRow><TableHead className="w-14">Mix</TableHead><TableHead>Nome</TableHead><TableHead>Sai por</TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.mixes.map((m, i) => (
-                  <TableRow key={i}><TableCell><strong>{i + 1}</strong></TableCell><TableCell>{m.nome}</TableCell><TableCell><span className="flex flex-wrap gap-1">{outputsOfMix(data, i + 1).map((con) => <Connector key={con} name={con} />)}</span></TableCell></TableRow>
+                  <TableRow key={i}><TableCell><strong>{i + 1}</strong></TableCell><TableCell>{m.nome}</TableCell><TableCell><span className="flex flex-wrap gap-1">{outputsOfMix(data, i + 1).map((con) => <Connector key={con} data={data} name={con} />)}</span></TableCell></TableRow>
                 ))}
               </TableBody>
             </Table>

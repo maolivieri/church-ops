@@ -52,6 +52,17 @@ export type Side = z.infer<typeof side>;
 const fader = z.object({ a: side, b: side, same: z.boolean() });
 export type Fader = z.infer<typeof fader>;
 
+/** Light backgrounds a snake's connectors can have. An empty one means none. */
+export const SNAKE_COLORS = {
+  rosa: "#ffdce8",
+  azul: "#cfe8ff",
+  verde: "#d3f9d8",
+  amarelo: "#fff3bf",
+  roxo: "#e5dbff",
+} as const;
+export type SnakeColor = keyof typeof SNAKE_COLORS;
+const snakeColor = z.union([z.literal(""), z.enum(Object.keys(SNAKE_COLORS) as [SnakeColor, ...SnakeColor[]])]);
+
 const snake = z.object({
   nome: text(60),
   in: z.number().int().min(0).max(48),
@@ -94,19 +105,37 @@ export const soundSchema = z.object({
   saidas: z.array(z.object({ con: text(12), nome: text(60), origem: text(30) })).max(40),
   fx: z.array(z.object({ zona: text(40), tipo: text(60), quem: text(100) })).length(FX_COUNT),
   mtx: z.array(z.object({ uso: text(100) })).length(MATRIXES),
-  medusas: z.object({ E: snake, D: snake }),
+  medusas: z.object({
+    // The colour has a default: versions saved before it existed do not have it.
+    E: snake.extend({ cor: snakeColor.default("") }),
+    D: snake.extend({ cor: snakeColor.default("rosa") }),
+  }),
 });
 export type SoundData = z.infer<typeof soundSchema>;
 export type MedusaId = "E" | "D";
 export const MEDUSAS: readonly MedusaId[] = ["E", "D"];
 
-/** Connector background: tells `01E` from `01D` at a glance. The left snake has none. */
-export const MEDUSA_COLORS: Record<MedusaId, string | null> = { E: null, D: "#cfe8ff" };
+/** Background of a snake (hex), or null for none. */
+export function snakeHex(data: SoundData, id: MedusaId): string | null {
+  const { cor } = data.medusas[id];
+  return cor ? SNAKE_COLORS[cor] : null;
+}
 
-/** The background for a connector ("05D", "AUX1D"), or null for no colour. */
-export function connectorColor(connector: string): string | null {
+/** The background for a connector ("05D", "AUX1D"): the colour chosen for its
+ *  snake, so `01E` and `01D` are told apart at a glance. */
+export function connectorColor(data: SoundData, connector: string): string | null {
   const id = MEDUSAS.find((m) => connector.endsWith(m));
-  return id ? MEDUSA_COLORS[id] : null;
+  return id ? snakeHex(data, id) : null;
+}
+
+/** "Rosa = Medusa direita", for the snakes that have a colour; "" when none has. */
+export function snakeLegend(data: SoundData): string {
+  return MEDUSAS.filter((id) => data.medusas[id].cor)
+    .map((id) => {
+      const { cor, nome } = data.medusas[id];
+      return `${cor.charAt(0).toUpperCase()}${cor.slice(1)} = ${nome || `Medusa ${id}`}`;
+    })
+    .join(" · ");
 }
 
 const emptySide = (): Side => ({ n: "", t: "", cor: "", in: "", con: "" });
@@ -121,8 +150,8 @@ export function defaultSound(): SoundData {
     fx: Array.from({ length: FX_COUNT }, () => ({ zona: "", tipo: "", quem: "" })),
     mtx: Array.from({ length: MATRIXES }, () => ({ uso: "" })),
     medusas: {
-      E: { nome: "Medusa esquerda", in: 20, out: 4, off: "" },
-      D: { nome: "Medusa direita", in: 20, out: 8, off: "" },
+      E: { nome: "Medusa esquerda", in: 20, out: 4, off: "", cor: "" },
+      D: { nome: "Medusa direita", in: 20, out: 8, off: "", cor: "rosa" },
     },
   };
 }
@@ -139,7 +168,7 @@ export const field = {
   mix: (i: number) => `m${i}`,
   fx: (i: number, k: "zona" | "tipo" | "quem") => `fx${i}.${k}`,
   mtx: (i: number) => `mtx${i}`,
-  medusa: (m: MedusaId, k: "nome" | "in" | "out" | "off") => `med.${m}.${k}`,
+  medusa: (m: MedusaId, k: "nome" | "in" | "out" | "off" | "cor") => `med.${m}.${k}`,
   saida: (i: number, k: "con" | "nome" | "origem") => `out${i}.${k}`,
 };
 
@@ -178,6 +207,7 @@ export function soundFromFields(get: (name: string) => string, cfg: SoundConfig)
     in: num(field.medusa(m, "in")),
     out: num(field.medusa(m, "out")),
     off: str(field.medusa(m, "off")),
+    cor: str(field.medusa(m, "cor")) as SnakeColor | "",
   });
   const candidate = {
     cfg,
@@ -226,6 +256,7 @@ function issueMessage(issue: z.core.$ZodIssue): string {
     };
     return `${labels[String(rest[0])] ?? "Configuração"}: valor inválido ou fora do limite.`;
   }
+  if (head === "medusas" && rest[1] === "cor") return "Medusa: cor inválida.";
   if (head === "medusas") return "Medusa: número de entradas (0–48) ou saídas (0–16) inválido, ou texto longo demais.";
   return "Algum texto é longo demais ou tem valor inválido.";
 }

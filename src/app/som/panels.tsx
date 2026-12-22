@@ -1,4 +1,4 @@
-import { MEDUSA_COLORS, SNAKE_COLUMNS, connectorColor, rearRows, snakeRows, type MedusaId, type SoundData } from "@/domain/sound";
+import { SNAKE_COLUMNS, connectorColor, rearRows, snakeHex, snakeRows, type MedusaId, type SoundData } from "@/domain/sound";
 import { cn } from "@/lib/utils";
 
 /** An XLR connector seen from the front. */
@@ -13,9 +13,9 @@ function Xlr({ className }: { className?: string }) {
   );
 }
 
-/** A connector name on its snake's colour (the left one has none). */
-export function Connector({ name, className }: { name: string; className?: string }) {
-  const color = connectorColor(name);
+/** A connector name on the colour chosen for its snake. */
+export function Connector({ data, name, className }: { data: SoundData; name: string; className?: string }) {
+  const color = connectorColor(data, name);
   return (
     <span data-connector={name} className={cn("inline-block", color && "rounded px-1 text-slate-900", className)} style={color ? { background: color } : undefined}>
       {name}
@@ -38,11 +38,11 @@ export function SnakePanel({ data, id }: { data: SoundData; id: MedusaId }) {
       <div className="overflow-x-auto">
         <div className="w-[640px]">
           <div aria-hidden className="mx-auto h-3 w-32 rounded-t-lg border-4 border-b-0 border-slate-800" />
-          <div className="grid gap-1.5 rounded-lg bg-slate-800 p-3 text-white" style={{ background: MEDUSA_COLORS[id] ?? undefined, gridTemplateColumns: `repeat(${SNAKE_COLUMNS}, minmax(0, 1fr))` }}>
+          <div className="grid gap-1.5 rounded-lg bg-slate-800 p-3 text-white" style={{ background: snakeHex(data, id) ?? undefined, gridTemplateColumns: `repeat(${SNAKE_COLUMNS}, minmax(0, 1fr))` }}>
             {snakeRows(data, id).flat().map((c) => (
               <div key={c.connector} className={cn("flex min-h-24 flex-col rounded-md p-1.5 text-xs", KIND[c.kind].className)}>
                 <div className="flex items-start justify-between gap-1">
-                  <strong className="text-sm"><Connector name={c.connector} className={c.kind === "off" ? "opacity-60" : undefined} /></strong>
+                  <strong className="text-sm"><Connector data={data} name={c.connector} className={c.kind === "off" ? "opacity-60" : undefined} /></strong>
                   <Xlr className={c.kind === "off" ? "opacity-40" : undefined} />
                 </div>
                 {c.kind === "off" ? <span>inativo</span> : <span className="font-semibold break-words">{c.name}</span>}
@@ -69,7 +69,7 @@ export function RearPanel({ data }: { data: SoundData }) {
               <li key={c.input} className="flex w-16 flex-col items-center gap-1 text-xs">
                 <span>IN {c.input}</span>
                 <Xlr className="size-10" />
-                <strong className="flex h-7 w-14 items-center justify-center rounded bg-white text-sm text-slate-900" style={{ background: connectorColor(c.connector) ?? undefined }}>{c.connector}</strong>
+                <strong className="flex h-7 w-14 items-center justify-center rounded bg-white text-sm text-slate-900" style={{ background: connectorColor(data, c.connector) ?? undefined }}>{c.connector}</strong>
               </li>
             ))}
           </ol>

@@ -314,11 +314,16 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
 
   // Saving the channels keeps the sizes set on the label page
   await tabs.getByRole("link", { name: "Canais e patches" }).click();
+  await expect(page.getByLabel("Medusa D · cor")).toHaveValue("rosa");
+  await page.getByLabel("Medusa E · cor").selectOption("verde");
   await expect(page.getByLabel("Fader 1 A · nome")).toHaveValue("Voz 1");
   await page.getByRole("button", { name: "Salvar nova versão" }).click();
   await expect(page.getByRole("status")).toContainText("Versão salva");
   await tabs.getByRole("link", { name: "Etiqueta da mesa" }).click();
   await expect(page.getByLabel("Largura da etiqueta (mm)")).toHaveValue("39");
+  await page.goto("/som/resumo");
+  await expect(page.locator('[data-connector="01E"]').first()).toHaveCSS("background-color", "rgb(211, 249, 216)");
+  await expect(page.getByText("Verde = Medusa esquerda · Rosa = Medusa direita")).toBeVisible();
   await stranger.goto("/som/mesa");
   await expect(stranger).toHaveURL(/\/entrar/);
 

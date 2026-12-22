@@ -8,7 +8,6 @@ import { jsPDF } from "jspdf";
 import {
   FADERS,
   MEDUSAS,
-  MEDUSA_COLORS,
   MIC_COLORS,
   PAGE_MARGIN_MM,
   cellSize,
@@ -18,6 +17,8 @@ import {
   outputsOfMix,
   rearRows,
   sideB,
+  snakeHex,
+  snakeLegend,
   snakeRows,
   tapePieces,
   withoutPatch,
@@ -281,7 +282,7 @@ function drawSnake(doc: jsPDF, data: SoundData, id: MedusaId, x0: number, y0: nu
   const top = y0 + 9;
   doc.setDrawColor(0).setLineDashPattern([], 0).setLineWidth(0.9);
   doc.roundedRect(x0 + w / 2 - 14, top - 3.5, 28, 7, 2, 2, "S"); // handle
-  doc.setFillColor(...rgb(MEDUSA_COLORS[id] ?? "#ffffff")).roundedRect(x0, top, w, boxH, 2, 2, "FD");
+  doc.setFillColor(...rgb(snakeHex(data, id) ?? "#ffffff")).roundedRect(x0, top, w, boxH, 2, 2, "FD");
   doc.setFillColor(90, 90, 90).setLineWidth(0.3).rect(x0 + w / 2 - 4, top + boxH, 8, 3, "FD"); // cable
   rows.forEach((row, r) =>
     row.forEach((c, i) => {
@@ -293,7 +294,7 @@ function drawSnake(doc: jsPDF, data: SoundData, id: MedusaId, x0: number, y0: nu
       else doc.setFillColor(255, 255, 255);
       doc.roundedRect(x, y, cw, ch, 1, 1, "FD");
       doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(0);
-      const color = connectorColor(c.connector);
+      const color = connectorColor(data, c.connector);
       if (color) doc.setFillColor(...rgb(color)).rect(x + 0.5, y + 0.6, doc.getTextWidth(c.connector) + 1, 4, "F");
       doc.text(c.connector, x + 1, y + 1.2, { baseline: "top" });
       xlr(doc, x + cw - 3.4, y + 3.2, 2.3);
@@ -313,7 +314,7 @@ function drawSnake(doc: jsPDF, data: SoundData, id: MedusaId, x0: number, y0: nu
 
 function snakesPdf(data: SoundData, blank: boolean) {
   const doc = newDoc("landscape");
-  title(doc, blank ? "Medusas - modelo em branco" : "Medusas", "Vista de frente, cabo embaixo · branco = entrada (vai para a mesa) · laranja = saída AUX (vem da mesa) · cinza = inativo · azul = medusa direita");
+  title(doc, blank ? "Medusas - modelo em branco" : "Medusas", "Vista de frente, cabo embaixo · branco = entrada (vai para a mesa) · laranja = saída AUX (vem da mesa) · cinza = inativo");
   const source = blank ? withoutPatch(data) : data;
   // The page fits five rows at the best height; bigger snakes get lower cells.
   const rows = Math.max(1, ...MEDUSAS.map((id) => snakeRows(source, id).length));
@@ -342,7 +343,7 @@ function drawRear(doc: jsPDF, data: SoundData, x0: number, y0: number, w: number
       xlr(doc, x + cw / 2, y + rowH * 0.2 + r, r);
       const by = y + rowH * 0.24 + 2 * r;
       const bh = Math.min(10, y + rowH - 1 - by);
-      doc.setFillColor(...rgb(connectorColor(c.connector) ?? "#ffffff")).setDrawColor(130).setLineWidth(0.2).rect(x + 0.5, by, cw - 1, bh, "FD");
+      doc.setFillColor(...rgb(connectorColor(data, c.connector) ?? "#ffffff")).setDrawColor(130).setLineWidth(0.2).rect(x + 0.5, by, cw - 1, bh, "FD");
       if (c.connector) doc.setFont("helvetica", "bold").setFontSize(fs).text(c.connector, x + cw / 2, by + bh / 2, { align: "center", baseline: "middle", maxWidth: cw - 1 });
     }),
   );
@@ -351,7 +352,7 @@ function drawRear(doc: jsPDF, data: SoundData, x0: number, y0: number, w: number
 
 function rearPdf(data: SoundData, blank: boolean) {
   const doc = newDoc("landscape");
-  title(doc, blank ? "Traseira da mesa - modelo em branco" : "Traseira da mesa", "Si Expression 3 vista por trás · em cima, a entrada da mesa; no quadro, o conector da medusa (azul = medusa direita)");
+  title(doc, blank ? "Traseira da mesa - modelo em branco" : "Traseira da mesa", ["Si Expression 3 vista por trás · em cima, a entrada da mesa; no quadro, o conector da medusa", snakeLegend(data)].filter(Boolean).join(" · "));
   drawRear(doc, blank ? withoutPatch(data) : data, 10, 30, 277, 50);
   return doc;
 }
@@ -390,7 +391,7 @@ function channelTable(doc: jsPDF, data: SoundData, x0: number, y0: number) {
     if (s.n) fitText(doc.setFont("helvetica", "bold"), s.n, x + 3.8, y + (s.t ? 1 : 2.5), W.name - 4.6, 8.5, 6);
     if (s.t) fitText(doc.setFont("helvetica", "normal").setTextColor(70), s.t, x + 3.8, y + 4.8, W.name - 4.6, 6.5, 5);
     const px = x + W.name + 1;
-    const color = connectorColor(s.con);
+    const color = connectorColor(data, s.con);
     if (color) doc.setFillColor(...rgb(color)).rect(x + W.name, y + (s.in ? 4.1 : 0), W.patch, s.in ? rowH - 4.1 : rowH, "F");
     if (s.in) fitText(doc.setFont("helvetica", "bold").setTextColor(0), inputLabel(s.in), px, y + (s.con ? 1 : 2.5), W.patch - 2, 8, 5);
     if (s.con) fitText(doc.setFont("helvetica", "normal").setTextColor(70), s.con, px, y + (s.in ? 4.6 : 2.5), W.patch - 2, 7, 5);
@@ -411,13 +412,19 @@ function channelTable(doc: jsPDF, data: SoundData, x0: number, y0: number) {
   return x0 + total;
 }
 
+/** The colour of a list of connectors, when they are all from the same snake. */
+function sharedColor(data: SoundData, connectors: string[]): string | null {
+  const colors = new Set(connectors.map((c) => connectorColor(data, c)));
+  return colors.size === 1 ? [...colors][0] : null;
+}
+
 function summaryPdf(data: SoundData) {
   const doc = newDoc("portrait");
-  title(doc, "Som · resumo", "Frente: canais, mixes e efeitos · Verso: medusas e traseira da mesa · Azul = medusa direita");
+  title(doc, "Som · resumo", ["Frente: canais, mixes e efeitos · Verso: medusas e traseira da mesa", snakeLegend(data)].filter(Boolean).join(" · "));
   const x = channelTable(doc, data, 10, 23) + 4;
   const w = 200 - x;
   const o = { fs: 7.5, bold0: true };
-  let y = table(doc, x, 23, [{ t: "Mix", w: 9 }, { t: "Nome", w: w - 27 }, { t: "Sai por", w: 18 }], data.mixes.map((m, i) => [String(i + 1), m.nome, outputsOfMix(data, i + 1).join(", ")]), { ...o, maxLines: 2, fill: (v, col) => (col === 2 ? connectorColor(v) : null) });
+  let y = table(doc, x, 23, [{ t: "Mix", w: 9 }, { t: "Nome", w: w - 27 }, { t: "Sai por", w: 18 }], data.mixes.map((m, i) => [String(i + 1), m.nome, outputsOfMix(data, i + 1).join(", ")]), { ...o, maxLines: 2, fill: (v, col) => (col === 2 ? sharedColor(data, v.split(", ")) : null) });
   y = table(
     doc,
     x,
