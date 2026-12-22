@@ -6,12 +6,15 @@ import {
   cellSize,
   cellX,
   configFromFields,
+  connectorColor,
   defaultSound,
   formatVersionDate,
+  inputLabel,
   offInputs,
   outputsOfMix,
   rearRows,
   snakeCells,
+  snakeLegend,
   snakeRows,
   soundFromFields,
   soundSchema,
@@ -124,7 +127,7 @@ describe("patch warnings (R18)", () => {
 describe("snake and sheet helpers", () => {
   it("lists inputs then AUX outputs, marking inactive ones", () => {
     const d = sample();
-    d.medusas.D = { nome: "Direita", in: 3, out: 2, off: "02" };
+    d.medusas.D = { nome: "Direita", in: 3, out: 2, off: "02", cor: "" };
     d.saidas = [{ con: "AUX1D", nome: "In-ear Baixo", origem: "Mix 3" }];
     const cells = snakeCells(d, "D");
     expect(cells.map((c) => [c.connector, c.kind])).toEqual([
@@ -224,6 +227,35 @@ describe("drawings of the snakes and the back of the desk", () => {
     expect(pdfText(renderSoundPdf("traseira", sample()).bytes)).not.toContain("Viol");
   });
 
+  it("tells the snakes apart by the light background chosen for each", () => {
+    const d = sample();
+    expect(["01E", "AUX4E", "", "01D", "AUX1D"].map((c) => connectorColor(d, c))).toEqual([null, null, null, "#ffdce8", "#ffdce8"]);
+    expect(snakeLegend(d)).toBe("Rosa = Medusa direita");
+    const pink = /\b1\.? 0\.86 0\.91 rg/;
+    const green = "0.83 0.98 0.85 rg";
+    expect(pdfText(renderSoundPdf("traseira", d).bytes)).not.toMatch(pink); // only the left snake is in use
+    d.faders[0].a.con = "01D";
+    expect(pdfText(renderSoundPdf("traseira", d).bytes)).toMatch(pink);
+
+    d.medusas.D.cor = "";
+    d.medusas.E.cor = "verde";
+    expect([connectorColor(d, "01D"), connectorColor(d, "05E")]).toEqual([null, "#d3f9d8"]);
+    expect(snakeLegend(d)).toBe("Verde = Medusa esquerda");
+    for (const kind of ["traseira", "medusas", "resumo"] as const) {
+      const text = pdfText(renderSoundPdf(kind, d).bytes);
+      expect(text).toContain(green);
+      expect(text).not.toMatch(pink);
+    }
+  });
+
+  it("gives versions saved before the snake colours the default ones", () => {
+    const old = JSON.parse(JSON.stringify(sample()));
+    delete old.medusas.E.cor;
+    delete old.medusas.D.cor;
+    const { medusas } = soundSchema.parse(old);
+    expect([medusas.E.cor, medusas.D.cor]).toEqual(["", "rosa"]);
+  });
+
   it("puts input 1 in the chosen corner", () => {
     const corners = (in1: SoundData["cfg"]["in1"]) => {
       const r = rearRows({ ...sample(), cfg: { ...sample().cfg, in1 } });
@@ -237,7 +269,7 @@ describe("drawings of the snakes and the back of the desk", () => {
 
   it("leaves the blank templates without channels, keeping the church's own snakes", () => {
     const d = sample();
-    d.medusas.D = { nome: "Direita", in: 3, out: 1, off: "02" };
+    d.medusas.D = { nome: "Direita", in: 3, out: 1, off: "02", cor: "" };
     expect(snakeCells(withoutPatch(d), "D").map((c) => [c.connector, c.kind, c.name])).toEqual([["01D", "in", ""], ["02D", "off", ""], ["03D", "in", ""], ["AUX1D", "out", ""]]);
     const text = pdfText(renderSoundPdf("modelo-medusas", d).bytes);
     expect(text).toContain("(03D)");
@@ -271,6 +303,25 @@ describe("PDFs", () => {
     // A4 portrait summary
     expect(box("resumo")[0]).toBeCloseTo(595.28, 1);
     expect(box("resumo")[1]).toBeCloseTo(841.89, 1);
+  });
+
+  it("keeps the summary on one sheet, with colour, detail and patch, even with long texts", () => {
+    const d = sample();
+    d.faders = d.faders.map(() => d.faders[0]);
+    d.faders[0] = { ...d.faders[0], a: { ...d.faders[0].a, n: "N".repeat(60), t: "d".repeat(60), in: "ST1-2" } };
+    d.mixes = d.mixes.map(() => ({ nome: "m".repeat(60) }));
+    d.fx = d.fx.map(() => ({ zona: "z".repeat(40), tipo: "t".repeat(60), quem: "q".repeat(100) }));
+    d.mtx = d.mtx.map(() => ({ uso: "u".repeat(100) }));
+    const text = pdfText(renderSoundPdf("resumo", d).bytes);
+    expect(text.match(/\/Type \/Page\b/g)).toHaveLength(2);
+    expect(text).toContain("0.94 0.4 0.58 rg"); // rosa
+    expect(text).toContain("(Pessoa A)");
+    expect(text).toContain("(IN 1)");
+    expect(text).toContain("(ST1-2)");
+  });
+
+  it("names numbered desk inputs IN n and leaves the others as typed", () => {
+    expect(["5", "ST1-2", "FX1", ""].map(inputLabel)).toEqual(["IN 5", "ST1-2", "FX1", ""]);
   });
 
   it("draws the label's colour stripe only on the cell that has a microphone colour", () => {

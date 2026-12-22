@@ -9,6 +9,7 @@ import {
   MEDUSAS,
   MIC_COLORS,
   MIXES,
+  SNAKE_COLORS,
   defaultSound,
   field,
   formatVersionDate,
@@ -29,11 +30,11 @@ import { UnsavedWarning } from "./unsaved-warning";
 
 export const dynamic = "force-dynamic";
 
-function ColorSelect({ name, value, label }: { name: string; value: string; label: string }) {
+function ColorSelect({ name, value, label, colors = MIC_COLORS }: { name: string; value: string; label: string; colors?: Record<string, string> }) {
   return (
     <Select name={name} defaultValue={value} aria-label={label}>
       <option value="">sem cor</option>
-      {Object.keys(MIC_COLORS).map((c) => <option key={c} value={c}>{c}</option>)}
+      {Object.keys(colors).map((c) => <option key={c} value={c}>{c}</option>)}
     </Select>
   );
 }
@@ -47,7 +48,7 @@ function SideCells({ i, part, side }: { i: number; part: "a" | "b"; side: Side }
       <TableCell><Input name={field.fader(i, part, "t")} defaultValue={side.t} aria-label={l("detalhe")} size={12} /></TableCell>
       <TableCell><ColorSelect name={field.fader(i, part, "cor")} value={side.cor} label={l("cor do microfone")} /></TableCell>
       <TableCell><Input name={field.fader(i, part, "in")} defaultValue={side.in} aria-label={l("entrada da mesa")} size={5} /></TableCell>
-      <TableCell><Input name={field.fader(i, part, "con")} defaultValue={side.con} aria-label={l("conector")} size={5} /></TableCell>
+      <TableCell><Input name={field.fader(i, part, "con")} defaultValue={side.con} aria-label={l("conector da medusa")} size={5} /></TableCell>
     </>
   );
 }
@@ -98,9 +99,9 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
             <TableHeader>
               <TableRow>
                 <TableHead>Fader</TableHead>
-                <TableHead>A · nome</TableHead><TableHead>A · detalhe</TableHead><TableHead>A · cor</TableHead><TableHead>A · entrada</TableHead><TableHead>A · conector</TableHead>
+                <TableHead>A · nome</TableHead><TableHead>A · detalhe</TableHead><TableHead>A · cor</TableHead><TableHead>A · entrada da mesa</TableHead><TableHead>A · conector da medusa</TableHead>
                 <TableHead>A = B</TableHead>
-                <TableHead>B · nome</TableHead><TableHead>B · detalhe</TableHead><TableHead>B · cor</TableHead><TableHead>B · entrada</TableHead><TableHead>B · conector</TableHead>
+                <TableHead>B · nome</TableHead><TableHead>B · detalhe</TableHead><TableHead>B · cor</TableHead><TableHead>B · entrada da mesa</TableHead><TableHead>B · conector da medusa</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -116,7 +117,7 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
               ))}
             </TableBody>
           </Table>
-          <p className="muted">Marque “A = B” quando o canal é igual nas duas páginas: a B copia a A ao salvar. Entrada: 1–32, ST1-2, FX1… Conector: 05E, 12D…</p>
+          <p className="muted">Marque “A = B” quando o canal é igual nas duas páginas: a B copia a A ao salvar. Entrada da mesa: onde o cabo chega na traseira da mesa (1–32, ST1-2, FX1…). Conector da medusa: onde o microfone é ligado no palco (05E, 12D…); deixe vazio se o canal não passa pela medusa.</p>
         </CardSection>
 
         <CardSection aria-label="Medusas">
@@ -127,12 +128,14 @@ export default async function SoundPage({ searchParams }: { searchParams: Search
               <label>Entradas <Input name={field.medusa(m, "in")} type="number" defaultValue={data.medusas[m].in} size={3} aria-label={`Medusa ${m} · entradas`} /></label>
               <label>Saídas <Input name={field.medusa(m, "out")} type="number" defaultValue={data.medusas[m].out} size={3} aria-label={`Medusa ${m} · saídas`} /></label>
               <label>Inativos <Input name={field.medusa(m, "off")} defaultValue={data.medusas[m].off} size={14} aria-label={`Medusa ${m} · conectores inativos`} /></label>
+              <label>Cor <ColorSelect key={data.medusas[m].cor} name={field.medusa(m, "cor")} value={data.medusas[m].cor} label={`Medusa ${m} · cor`} colors={SNAKE_COLORS} /></label>
             </div>
           ))}
+          <p className="muted">A cor é um fundo claro nos conectores dessa medusa (01E, 01D…), nas telas e na impressão.</p>
           <h3>Saídas (AUX)</h3>
           <Table>
             <TableHeader>
-              <TableRow><TableHead>Conector</TableHead><TableHead>Nome no palco</TableHead><TableHead>Origem (Mix n / MTX n)</TableHead></TableRow>
+              <TableRow><TableHead>Conector da medusa</TableHead><TableHead>Nome no palco</TableHead><TableHead>Origem (Mix n / MTX n)</TableHead></TableRow>
             </TableHeader>
             <TableBody>
               {Array.from({ length: rows }, (_, i) => {

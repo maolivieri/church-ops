@@ -17,7 +17,7 @@ export default async function SnakesPage() {
         <PrintLink href="/som/pdf/medusas">Imprimir com os patches</PrintLink>
         <PrintLink outline href="/som/pdf/modelo-medusas">Imprimir em branco</PrintLink>
       </div>
-      <p className="muted mb-4">Vista de frente, com o cabo embaixo. Cinza = entrada (vai para a mesa); laranja = saída AUX (vem da mesa).</p>
+      <p className="muted mb-4">Vista de frente, com o cabo embaixo. Cinza = entrada (vai para a mesa); laranja = saída AUX (vem da mesa). A cor de cada medusa é escolhida em “Canais e patches”.</p>
       <div className="flex flex-wrap gap-8">
         {MEDUSAS.map((id) => <SnakePanel key={id} data={data} id={id} />)}
       </div>

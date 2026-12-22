@@ -254,6 +254,8 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
   await expect(stranger).toHaveURL(/\/entrar/);
 
   await page.goto("/som");
+  await expect(page.getByRole("columnheader", { name: "A · entrada da mesa" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "A · conector da medusa" })).toBeVisible();
   await page.getByLabel("Fader 1 A · nome").fill("Voz 1");
   await page.getByLabel("Fader 1 A · entrada da mesa").fill("1");
   await page.getByLabel("Fader 1 A · conector").fill("01e");
@@ -308,15 +310,22 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
   await expect(rear.getByRole("listitem").first()).toContainText("IN 16");
   await tabs.getByRole("link", { name: "Resumo" }).click();
   await expect(page.getByRole("region", { name: "Canais" })).toContainText("Voz 1");
+  await expect(page.getByRole("region", { name: "Canais" }).getByRole("columnheader")).toHaveText(["Fader", "Página A", "Patch", "Página B", "Patch"]);
+  await expect(page.getByRole("region", { name: "Canais" }).getByRole("row").nth(1)).toContainText("IN 101E");
   await expect(page.getByRole("link", { name: "Imprimir resumo" })).toBeVisible();
 
   // Saving the channels keeps the sizes set on the label page
   await tabs.getByRole("link", { name: "Canais e patches" }).click();
+  await expect(page.getByLabel("Medusa D · cor")).toHaveValue("rosa");
+  await page.getByLabel("Medusa E · cor").selectOption("verde");
   await expect(page.getByLabel("Fader 1 A · nome")).toHaveValue("Voz 1");
   await page.getByRole("button", { name: "Salvar nova versão" }).click();
   await expect(page.getByRole("status")).toContainText("Versão salva");
   await tabs.getByRole("link", { name: "Etiqueta da mesa" }).click();
   await expect(page.getByLabel("Largura da etiqueta (mm)")).toHaveValue("39");
+  await page.goto("/som/resumo");
+  await expect(page.locator('[data-connector="01E"]').first()).toHaveCSS("background-color", "rgb(211, 249, 216)");
+  await expect(page.getByText("Verde = Medusa esquerda · Rosa = Medusa direita")).toBeVisible();
   await stranger.goto("/som/mesa");
   await expect(stranger).toHaveURL(/\/entrar/);
 
