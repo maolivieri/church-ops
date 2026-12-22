@@ -254,6 +254,8 @@ test("a leader saves and restores sound versions; a visitor with the link sees t
   await expect(stranger).toHaveURL(/\/entrar/);
 
   await page.goto("/som");
+  await expect(page.getByRole("columnheader", { name: "A · entrada da mesa" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "A · conector da medusa" })).toBeVisible();
   await page.getByLabel("Fader 1 A · nome").fill("Voz 1");
   await page.getByLabel("Fader 1 A · entrada da mesa").fill("1");
   await page.getByLabel("Fader 1 A · conector").fill("01e");
